@@ -1,6 +1,6 @@
 id = "render_distance_cycler"
 name = "Render Distance Cycler"
-version = "1.0.2"
+version = "1.1.0"
 description = "Cycles the client render distance through configurable presets with one key."
 api = "0.2"
 side = "client"
@@ -15,3 +15,21 @@ target = "sunrise_client::game::Game<'_>::tick"
 kind = "HEAD"
 helper = "src/mixins/apply.rs"
 bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "config_button"
+target = "sunrise_client::game::native_builds::native_game_for"
+kind = "RETURN"
+helper = "src/mixins/config_button.rs"
+bindings = [{ name = "value", ty = "Option<NativeGame>", value = "$value" }]
+
+[[native.mixin]]
+id = "config_act"
+target = "sunrise_client::game::native_builds::Game<'_>::native_game_act"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/config_act.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "act", ty = "NativeGameAct", value = "act" },
+]

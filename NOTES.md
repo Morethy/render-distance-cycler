@@ -172,6 +172,10 @@ screen. The file stays the source of truth across launches; the editor is a fron
 - `InputKeyEvent` carries `modifiers`. The API docs and example show `key` and `action`; `modifiers`
   is named in the hook declaration (`client_input.rs`). **Verified**: the crate compiled against the
   generated event.
+- The new mixin targets exist and are mixable. `native_game_for` is a free function in the game crate;
+  `native_game_act` is a `pub(super)` method on `Game<'_>` in the same module. `native_builds` is
+  `#[cfg(target_os = "android")]`, so the functions are in the arm64-v8a function index, not the
+  Linux CI index. **Verified by source**; the compile-service build is the check.
 
 ## Build outcome
 
@@ -226,25 +230,32 @@ DYN; its symbols include `register`, `screen_init_post`, `screen_render_backgrou
 `Game::tick`, and its strings include the editor labels. The config screen is in the built library;
 runtime behavior on a device is still untested.
 
-## 1.0.2 outcome
+## 1.1.0: the Android Config button
 
 The Android Mods page is Starling's `Page::NativeGame` (`options_ui/starling.rs`): a switch per mod
 and a side button only when the mod registers settings. It never shows the upstream `Page::Mods`
 Config button for a mod whose only config is a custom screen, and `Page::Mods` has no route in on
 Android. Registering a dummy setting would add a Settings button, but `Page::NativeMod` shows only
-settings, so the custom screen would still be unreachable. The mod now opens the editor with a fixed
-**F8** key in `input_key` when `host.playing()` (in a world, no screen); the desktop Config button
-still works. Do not set the cycle key to F8.
+settings, so the custom screen would still be unreachable.
 
-Run 47578964706 is green. The compile service answered `state: done` for `render_distance_cycler`
-1.0.2, ABI `arm64-v8a`, build `6b88e52b2be956e32007f632923a1cdabd07679b`, library
-`librender_distance_cycler.so` (180232 bytes). The package is
-`render-distance-cycler-1.0.2.smod` (11167 bytes, SHA-256
-`bb1c465511f43877ef1497f7ec800995f9e6130e6ae38994f7b8325379b2f11b`), attached to release `v1.0.2`.
-Its answer sits in the mod-builds release `mods-6b88e52b2be956e32007f632923a1cdabd07679b` as
-`bb1c465511f43877ef1497f7ec800995.arm64-v8a.json` and `.so`. The library SHA-256 is
-`979003623f072b7f76e067336f0098a8a6b8a1ebc9678a5b008e66f81e1873ca`; it is ELF64 AArch64 DYN and
-exports `input_key` and the screen hooks. Device runtime behavior is still untested.
+The render crate's `native_game_page_rows` is below the game crate and not marked
+`#[sunrise_mod_api_macros::replaceable]`, so it cannot be mixed in directly. The button is added in
+the game crate instead:
+
+- `native_game_for` (`sunrise_client::game::native_builds`) builds the page's
+  `NativeGame`. A `RETURN` mixin pushes `("Config", NativeGameAct::BuildServer)`. `BuildServer` is
+  handled by the game but never put on this page's buttons by the preview 7 source, so it is free
+  for this use.
+- `native_game_act` (`sunrise_client::game::native_builds::Game<'_>`) is the click
+  handler. A cancellable `HEAD` mixin turns `NativeGameAct::BuildServer` into
+  `create_config_screen(&*game, "render_distance_cycler")` and then
+  `mod_screen_open("render_distance_cycler")`, setting `native_mod_screen_parent` the same way
+  `Event::ModConfigScreen` does. The helper reaches the private field because the target module is
+  a child of `game`; `native_game_act` is `pub(super)` and in the game crate, so it is mixable.
+
+The desktop `Options > Mods > ... > Config` button is unchanged. The rejected 1.0.2 F8 approach and
+its release/tag were removed; 1.1.0 is the config-button build. The compile-service result is
+recorded below once the run finishes.
 
 ## Optional extras
 
@@ -259,9 +270,9 @@ Five optional extras are skipped, each for the reason it gives; the config scree
 - **Frame-time guard**: the host exposes no stable average frame time to a client mod hook; skipped.
 - **Restore on exit**: the game keeps no "mod unloaded" callback for a client mod that would fire
   before the settings are saved; skipped.
-- **Config screen** (implemented, without hot reload): the desktop Mods screen's Config button opens
-  an editor for all six options, and F8 opens it in a world on Android. Save applies them at once.
-  Hot reload of an external file edit is still not included; the file is read at `client_setup` and
-  by the editor.
+- **Config screen** (implemented, without hot reload): the desktop Mods screen's Config button and
+  the Android Mods page's Config button open an editor for all six options. Save applies them at
+  once. Hot reload of an external file edit is still not included; the file is read at
+  `client_setup` and by the editor.
 - **Last-used preset remembered**: skipped; the current distance is read from the live settings each
   press, which already tracks manual changes, so persistence was not needed.

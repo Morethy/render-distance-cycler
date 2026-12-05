@@ -5,7 +5,7 @@ A client mod for Starling that cycles the render distance through configurable p
 ## What it does
 
 Press `R` in game to step through the presets in order (default `8` then `2` then `120`, wrapping).
-Hold `Shift` to step backward. Press `F8` to open the settings editor. A press is ignored when the same key fired less than 250 ms ago, and
+Hold `Shift` to step backward. A press is ignored when the same key fired less than 250 ms ago, and
 while a text field, chat or a menu screen has input. A small panel confirms the new distance.
 
 When the current render distance is not one of the presets (for example, the player set 12 by hand),
@@ -13,7 +13,7 @@ the next press goes to the first preset.
 
 ## Install
 
-1. Build or download `render-distance-cycler-1.0.2.smod` from the releases page.
+1. Build or download `render-distance-cycler-1.1.0.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
 
@@ -23,10 +23,14 @@ the next press goes to the first preset.
 Restart the game after editing the file, or use the in-game editor.
 
 **Options > Mods > Render Distance Cycler > Config** opens an editor for all six options on desktop.
-On Android the Mods page is Starling's native list: it shows a switch per mod and only offers
-Settings for mods that register settings, so a custom Config screen has no button there. Press
-**F8** in a world to open the editor on either platform. **Save** writes the file and applies the
-new values at once; **Cancel** or Escape leaves the file alone.
+On Android, open **Options > Mods** and press the **Config** button that sits with the native build
+buttons; it opens the same editor. **Save** writes the file and applies the new values at once;
+**Cancel** or Escape leaves the file alone.
+
+The Android button is added by a game-crate mixin: `native_game_for` gets one more button, labelled
+Config and carrying the otherwise unused `NativeGameAct::BuildServer` action, and a `HEAD` mixin on
+`native_game_act` opens the config screen for that action. The render crate's native page has no
+extension point for a mod screen, so the button lives beside Compile and Restart instead.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -50,14 +54,14 @@ control command uses. The value is clamped to 2 to 128, Sunrise's cap (vanilla s
 server protocol's view distance tops out at 127).
 
 The key and drawing side lives in the normal mod hooks: `input_key` reads the press, and
-`render_gui_post` draws the panel. See `src/mixins/apply.rs` for the mixin helper and `src/lib.rs`
+`render_gui_post` draws the panel. See `src/mixins/` for the three mixin helpers and `src/lib.rs`
 for the hooks.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `sunrise-mod.toml` | Manifest: id, version, pins, and the one mixin row. |
+| `sunrise-mod.toml` | Manifest: id, version, pins, and the mixin rows. |
 | `Cargo.toml` | Crate manifest. Its only dependency is the mod API. |
 | `src/lib.rs` | Hooks, shared state, and the helper's entry points. |
 | `src/cycle.rs` | The pure preset cycle and the notification tier. |
@@ -65,6 +69,8 @@ for the hooks.
 | `src/notify.rs` | The toast, HUD and chat notification drawing. |
 | `src/screen.rs` | The in-game Config screen: fields, buttons and drawing. |
 | `src/mixins/apply.rs` | The mixin helper that applies a waiting distance. |
+| `src/mixins/config_button.rs` | Adds the Android Config button to the native Mods page. |
+| `src/mixins/config_act.rs` | Opens the config screen when that button is pressed. |
 | `NOTES.md` | Recon: what the build path, API and limits are, verified against the preview 7 source. |
 
 ## Build
