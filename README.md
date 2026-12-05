@@ -13,14 +13,17 @@ the next press goes to the first preset.
 
 ## Install
 
-1. Build or download `render-distance-cycler-1.0.0.smod` from the releases page.
+1. Build or download `render-distance-cycler-1.0.1.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
 
 ## Config
 
 `config/render-distance-cycler.txt`, written on first launch with a comment above each option.
-Restart the game after editing.
+Restart the game after editing the file, or use the in-game editor.
+
+**Options > Mods > Render Distance Cycler > Config** opens an editor for all six options. **Save**
+writes the file and applies the new values at once; **Cancel** or Escape leaves the file alone.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -57,6 +60,7 @@ for the hooks.
 | `src/cycle.rs` | The pure preset cycle and the notification tier. |
 | `src/config.rs` | Config parsing, defaults and validation. |
 | `src/notify.rs` | The toast, HUD and chat notification drawing. |
+| `src/screen.rs` | The in-game Config screen: fields, buttons and drawing. |
 | `src/mixins/apply.rs` | The mixin helper that applies a waiting distance. |
 | `NOTES.md` | Recon: what the build path, API and limits are, verified against the preview 7 source. |
 

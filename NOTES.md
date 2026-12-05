@@ -44,9 +44,12 @@ A `mixins` pin that differed from it would fail with `E_MIXINS_IDENTITY`.
   shortcuts. Listen contract, it does not swallow the event.
 - `render_gui_post` (version 4): after the in-world HUD layer, before screens and toasts. Its
   `event.draw` is a `DrawContext`.
-
-`Hooks` also has `register`, `client_tick_pre`/`post`, `render_frame_pre`/`post` and many more. None
-are needed here.
+- `register`: startup registration. It registers the config screen factory with
+  `Registrar::register_config_screen`; the game's Mods screen then shows a Config button for the mod.
+- `screen_init_post` (version 4): the mod's own screen initialized. It mounts the editor's text
+  fields and buttons when `screen.mod_screen == Some("render_distance_cycler")`.
+- `screen_render_background` / `screen_render_foreground`: draw the editor's dim, panel, labels and
+  error line around the mounted widgets.
 
 ## Registering a key and reading key events
 
@@ -132,6 +135,12 @@ clock; `render_gui_post` reads it back to compute the elapsed time.
 `render-distance-cycler.txt` there on first launch. Parsing is a small hand written `key = value`
 reader with `#` comments, kept free of third party crates so nothing needs vendoring.
 
+The in-game editor is the Mods screen's Config button: `register_config_screen` marks the mod as
+having its own screen, and `screen_init_post` mounts a text field per string option, a toggle button
+for `notify`, a cycling button for `notify_style`, and Save/Cancel. Save validates with the same
+rules as the file parser, writes the file, updates the live config and closes back to the Mods
+screen. The file stays the source of truth across launches; the editor is a front end for it.
+
 ## Toolchain and the build
 
 - Rust is pinned in `tools/ci/rust-version` (1.99.1). The crate uses edition 2024.
@@ -198,7 +207,8 @@ All six optional extras are skipped, each for the reason it gives:
 - **Frame-time guard**: the host exposes no stable average frame time to a client mod hook; skipped.
 - **Restore on exit**: the game keeps no "mod unloaded" callback for a client mod that would fire
   before the settings are saved; skipped.
-- **Config hot reload / settings screen**: skipped; the config is read at `client_setup`, which is
-  once per process.
+- **Config screen** (implemented, without hot reload): the Mods screen's Config button opens an
+  editor for all six options and Save applies them at once. Hot reload of an external file edit is
+  still not included; the file is read at `client_setup` and by the editor.
 - **Last-used preset remembered**: skipped; the current distance is read from the live settings each
   press, which already tracks manual changes, so persistence was not needed.

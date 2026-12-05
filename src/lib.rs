@@ -1,20 +1,22 @@
 mod config;
 mod cycle;
 mod notify;
+mod screen;
 
 use crate::config::{Config, NotifyStyle, DEFAULT_DURATION_MS, DEFAULT_PRESETS};
 use crate::notify::Notice;
 use mod_api::{
-    ClientHost, ClientSetupContext, ClientSetupEvent, Hooks, InputKeyEvent, KeyAction,
-    RenderGuiPostEvent,
+    ClientHost, ClientSetupContext, ClientSetupEvent, DrawContext, Hooks, InputKeyEvent, KeyAction,
+    Registrar, RegistrationContext, RenderGuiPostEvent, ScreenView,
 };
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
 const DEBOUNCE_MS: u64 = 250;
+pub(crate) const MOD_ID: &str = "render_distance_cycler";
 
-static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
+pub(crate) static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
 static PENDING: Mutex<Option<i32>> = Mutex::new(None);
 static PREVIOUS: AtomicI32 = AtomicI32::new(0);
 static LAST_PRESS_MS: AtomicU64 = AtomicU64::new(0);
@@ -25,6 +27,16 @@ struct RenderDistanceCycler;
 
 #[mod_api::sunrise_mod]
 impl Hooks for RenderDistanceCycler {
+    fn register(&self, registrar: &mut dyn Registrar, _context: &RegistrationContext) {
+        let factory = std::sync::Arc::new(|host: &dyn ClientHost| {
+            screen::open(host);
+            true
+        });
+        if let Err(error) = registrar.register_config_screen(factory) {
+            eprintln!("[render_distance_cycler] cannot register the config screen: {error}");
+        }
+    }
+
     fn client_setup(&self, host: &mut dyn ClientSetupContext, _event: &mut ClientSetupEvent) {
         let loaded = Config::load(host.config_dir());
         if let Ok(mut slot) = CONFIG.lock() {
@@ -80,9 +92,25 @@ impl Hooks for RenderDistanceCycler {
             notify::draw(event.draw, notice, elapsed);
         }
     }
+
+    fn screen_init_post(
+        &self,
+        screen: &ScreenView<'_>,
+        widgets: &mut dyn mod_api::client::widgets::ScreenWidgets,
+    ) {
+        screen::init(screen, widgets);
+    }
+
+    fn screen_render_background(&self, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
+        screen::background(draw, screen);
+    }
+
+    fn screen_render_foreground(&self, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
+        screen::foreground(draw, screen);
+    }
 }
 
-fn config(host: &dyn ClientHost) -> Config {
+pub(crate) fn config(host: &dyn ClientHost) -> Config {
     if let Ok(slot) = CONFIG.lock()
         && let Some(config) = slot.as_ref()
     {

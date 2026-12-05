@@ -23,6 +23,15 @@ pub struct Config {
     pub notify_duration_ms: u64,
 }
 
+pub struct ConfigFields<'a> {
+    pub presets: &'a str,
+    pub key: &'a str,
+    pub reverse_modifier: &'a str,
+    pub notify: bool,
+    pub notify_style: NotifyStyle,
+    pub notify_duration_ms: &'a str,
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -43,9 +52,7 @@ impl Config {
             Ok(text) => Self::parse(&text),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let config = Self::default();
-                if let Err(error) = std::fs::create_dir_all(dir) {
-                    eprintln!("[render_distance_cycler] cannot make the config folder: {error}");
-                } else if let Err(error) = std::fs::write(&path, Self::default_text()) {
+                if let Err(error) = config.save(dir) {
                     eprintln!("[render_distance_cycler] cannot write {FILE_NAME}: {error}");
                 }
                 config
@@ -55,6 +62,28 @@ impl Config {
                 Self::default()
             }
         }
+    }
+
+    pub fn from_fields(fields: ConfigFields<'_>) -> Result<Self, String> {
+        let presets = strict_presets(fields.presets).map_err(|reason| format!("presets: {reason}"))?;
+        let key = strict_key(fields.key).map_err(|reason| format!("key: {reason}"))?;
+        let reverse_modifier = strict_modifier(fields.reverse_modifier)
+            .map_err(|reason| format!("reverse_modifier: {reason}"))?;
+        let notify_duration_ms = strict_duration(fields.notify_duration_ms)
+            .map_err(|reason| format!("notify_duration_ms: {reason}"))?;
+        Ok(Self {
+            presets,
+            key,
+            reverse_modifier,
+            notify: fields.notify,
+            notify_style: fields.notify_style,
+            notify_duration_ms,
+        })
+    }
+
+    pub fn save(&self, dir: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        std::fs::write(dir.join(FILE_NAME), self.to_text())
     }
 
     fn parse(text: &str) -> Self {
@@ -82,34 +111,64 @@ impl Config {
         config
     }
 
-    fn default_text() -> String {
-        let config = Self::default();
-        let presets = config
+    fn to_text(&self) -> String {
+        let presets = self
             .presets
             .iter()
             .map(|preset| preset.to_string())
             .collect::<Vec<_>>()
             .join(", ");
+        let key = display_key(&self.key);
+        let reverse = self.reverse_modifier.map(modifier_name).unwrap_or("");
+        let style = style_name(self.notify_style);
         format!(
             "# Render Distance Cycler settings. Edit, then restart the game.\n\
              # Render distances the key cycles through, in order. Two or more, each 2 to 128.\n\
              presets = [{presets}]\n\
              # Trigger key.\n\
-             key = \"R\"\n\
+             key = \"{key}\"\n\
              # Held with the key to step backward. Empty disables reverse.\n\
-             reverse_modifier = \"Shift\"\n\
+             reverse_modifier = \"{reverse}\"\n\
              # Show the notification after each change.\n\
-             notify = true\n\
+             notify = {notify}\n\
              # toast, hud or chat.\n\
-             notify_style = \"toast\"\n\
+             notify_style = \"{style}\"\n\
              # How long the notification stays visible, in milliseconds.\n\
-             notify_duration_ms = {}\n",
-            config.notify_duration_ms,
+             notify_duration_ms = {duration}\n",
+            notify = self.notify,
+            duration = self.notify_duration_ms,
         )
     }
 }
 
-fn parse_presets(value: &str) -> Vec<i32> {
+fn display_key(key: &str) -> String {
+    if let Some(rest) = key.strip_prefix("key.keyboard.")
+        && rest.chars().count() == 1
+    {
+        return rest.to_ascii_uppercase();
+    }
+    key.to_owned()
+}
+
+fn modifier_name(bits: u32) -> &'static str {
+    match bits {
+        1 => "Shift",
+        2 => "Control",
+        4 => "Alt",
+        8 => "Super",
+        _ => "",
+    }
+}
+
+fn style_name(style: NotifyStyle) -> &'static str {
+    match style {
+        NotifyStyle::Toast => "toast",
+        NotifyStyle::Hud => "hud",
+        NotifyStyle::Chat => "chat",
+    }
+}
+
+fn strict_presets(value: &str) -> Result<Vec<i32>, &'static str> {
     let inner = value.trim().trim_start_matches('[').trim_end_matches(']');
     let mut presets = Vec::new();
     for part in inner.split(',') {
@@ -119,60 +178,69 @@ fn parse_presets(value: &str) -> Vec<i32> {
         }
         match part.parse::<i32>() {
             Ok(n) if (MIN_RENDER_DISTANCE..=MAX_RENDER_DISTANCE).contains(&n) => presets.push(n),
-            _ => {
-                warn_option("presets", "each entry must be a whole number from 2 to 128");
-                return DEFAULT_PRESETS.to_vec();
-            }
+            _ => return Err("each entry must be a whole number from 2 to 128"),
         }
     }
     if presets.len() < 2 {
-        warn_option("presets", "at least two entries are needed");
-        return DEFAULT_PRESETS.to_vec();
+        return Err("at least two entries are needed");
     }
     let mut seen = std::collections::BTreeSet::new();
     if presets.iter().any(|preset| !seen.insert(*preset)) {
-        warn_option("presets", "entries must be distinct");
-        return DEFAULT_PRESETS.to_vec();
+        return Err("entries must be distinct");
     }
-    presets
+    Ok(presets)
 }
 
-fn parse_key(value: &str) -> String {
+fn parse_presets(value: &str) -> Vec<i32> {
+    strict_presets(value).unwrap_or_else(|reason| {
+        warn_option("presets", reason);
+        DEFAULT_PRESETS.to_vec()
+    })
+}
+
+fn strict_key(value: &str) -> Result<String, &'static str> {
     let value = value.trim().trim_matches('"').trim();
     if value.is_empty() {
-        warn_option("key", "empty, using R");
-        return "key.keyboard.r".to_owned();
+        return Err("empty");
     }
     if let Some(rest) = value.strip_prefix("key.") {
-        return format!("key.{rest}");
+        return Ok(format!("key.{rest}"));
     }
     let mut chars = value.chars();
     match (chars.next(), chars.next()) {
         (Some(c), None) if c.is_ascii_alphanumeric() => {
-            format!("key.keyboard.{}", c.to_ascii_lowercase())
+            Ok(format!("key.keyboard.{}", c.to_ascii_lowercase()))
         }
-        _ => {
-            warn_option("key", "not a single letter or digit, using R");
-            "key.keyboard.r".to_owned()
-        }
+        _ => Err("not a single letter or digit"),
+    }
+}
+
+fn parse_key(value: &str) -> String {
+    strict_key(value).unwrap_or_else(|reason| {
+        warn_option("key", &format!("{reason}, using R"));
+        "key.keyboard.r".to_owned()
+    })
+}
+
+fn strict_modifier(value: &str) -> Result<Option<u32>, &'static str> {
+    let value = value.trim().trim_matches('"').trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    match value.to_ascii_lowercase().as_str() {
+        "shift" => Ok(Some(1)),
+        "control" | "ctrl" => Ok(Some(2)),
+        "alt" => Ok(Some(4)),
+        "super" | "meta" => Ok(Some(8)),
+        _ => Err("unknown name"),
     }
 }
 
 fn parse_modifier(value: &str) -> Option<u32> {
-    let value = value.trim().trim_matches('"').trim();
-    if value.is_empty() {
-        return None;
-    }
-    match value.to_ascii_lowercase().as_str() {
-        "shift" => Some(1),
-        "control" | "ctrl" => Some(2),
-        "alt" => Some(4),
-        "super" | "meta" => Some(8),
-        _ => {
-            warn_option("reverse_modifier", "unknown name, using Shift");
-            Some(1)
-        }
-    }
+    strict_modifier(value).unwrap_or_else(|reason| {
+        warn_option("reverse_modifier", &format!("{reason}, using Shift"));
+        Some(1)
+    })
 }
 
 fn parse_bool(value: &str) -> bool {
@@ -198,14 +266,18 @@ fn parse_style(value: &str) -> NotifyStyle {
     }
 }
 
-fn parse_duration(value: &str) -> u64 {
+fn strict_duration(value: &str) -> Result<u64, &'static str> {
     match value.trim().parse::<u64>() {
-        Ok(n) if n > 0 => n,
-        _ => {
-            warn_option("notify_duration_ms", "not a positive number, using 2000");
-            DEFAULT_DURATION_MS
-        }
+        Ok(n) if n > 0 => Ok(n),
+        _ => Err("not a positive number"),
     }
+}
+
+fn parse_duration(value: &str) -> u64 {
+    strict_duration(value).unwrap_or_else(|reason| {
+        warn_option("notify_duration_ms", &format!("{reason}, using 2000"));
+        DEFAULT_DURATION_MS
+    })
 }
 
 fn warn_option(name: &str, reason: &str) {
@@ -274,5 +346,60 @@ mod tests {
             Config::parse("notify_style = \"banner\"").notify_style,
             NotifyStyle::Toast
         );
+    }
+
+    #[test]
+    fn the_default_text_round_trips() {
+        let config = Config::default();
+        let parsed = Config::parse(&config.to_text());
+        assert_eq!(parsed.presets, config.presets);
+        assert_eq!(parsed.key, config.key);
+        assert_eq!(parsed.reverse_modifier, config.reverse_modifier);
+        assert_eq!(parsed.notify, config.notify);
+        assert_eq!(parsed.notify_style, config.notify_style);
+        assert_eq!(parsed.notify_duration_ms, config.notify_duration_ms);
+    }
+
+    #[test]
+    fn fields_reject_bad_values() {
+        let fields = |presets: &'static str| ConfigFields {
+            presets,
+            key: "R",
+            reverse_modifier: "Shift",
+            notify: true,
+            notify_style: NotifyStyle::Toast,
+            notify_duration_ms: "2000",
+        };
+        assert!(Config::from_fields(fields("[8, 2]")).is_ok());
+        assert_eq!(
+            Config::from_fields(fields("[8]")).unwrap_err(),
+            "presets: at least two entries are needed"
+        );
+        assert_eq!(
+            Config::from_fields(fields("[8, 8]")).unwrap_err(),
+            "presets: entries must be distinct"
+        );
+        assert_eq!(
+            Config::from_fields(fields("[8, 300]")).unwrap_err(),
+            "presets: each entry must be a whole number from 2 to 128"
+        );
+    }
+
+    #[test]
+    fn load_writes_the_default_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "render-distance-cycler-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos())
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let config = Config::load(&dir);
+        let text = std::fs::read_to_string(dir.join(FILE_NAME)).unwrap();
+        assert!(text.contains("presets = [8, 2, 120]"));
+        assert!(text.contains("key = \"R\""));
+        assert_eq!(config.presets, DEFAULT_PRESETS);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
