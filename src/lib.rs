@@ -6,8 +6,9 @@ mod screen;
 use crate::config::{Config, NotifyStyle, DEFAULT_DURATION_MS, DEFAULT_PRESETS};
 use crate::notify::Notice;
 use mod_api::{
-    ClientHost, ClientSetupContext, ClientSetupEvent, DrawContext, Hooks, InputKeyEvent, KeyAction,
-    Registrar, RegistrationContext, RenderGuiPostEvent, ScreenView,
+    ClientHost, ClientSetupContext, ClientSetupEvent, Hooks, InputKeyEvent, KeyAction, Registrar,
+    RegistrationContext, RenderGuiPostEvent, ScreenInitPostEvent, ScreenRenderBackgroundEvent,
+    ScreenRenderForegroundEvent,
 };
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -93,20 +94,24 @@ impl Hooks for RenderDistanceCycler {
         }
     }
 
-    fn screen_init_post(
+    fn screen_init_post(&self, _host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        screen::init(event.screen, event.widgets);
+    }
+
+    fn screen_render_background(
         &self,
-        screen: &ScreenView<'_>,
-        widgets: &mut dyn mod_api::client::widgets::ScreenWidgets,
+        _host: &dyn ClientHost,
+        event: &mut ScreenRenderBackgroundEvent<'_>,
     ) {
-        screen::init(screen, widgets);
+        screen::background(event.draw, event.screen);
     }
 
-    fn screen_render_background(&self, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
-        screen::background(draw, screen);
-    }
-
-    fn screen_render_foreground(&self, draw: &mut dyn DrawContext, screen: &ScreenView<'_>) {
-        screen::foreground(draw, screen);
+    fn screen_render_foreground(
+        &self,
+        _host: &dyn ClientHost,
+        event: &mut ScreenRenderForegroundEvent<'_>,
+    ) {
+        screen::foreground(event.draw, event.screen);
     }
 }
 
