@@ -9,7 +9,7 @@ fn config_button(game: &mut Game<'_>) {
     if page
         .buttons
         .iter()
-        .any(|(label, existing)| label == "Config" && *existing == act)
+        .any(|(label, existing)| label.as_str() == "Config" && *existing == act)
     {
         return;
     }
