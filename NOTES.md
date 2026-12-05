@@ -162,13 +162,28 @@ reader with `#` comments, kept free of third party crates so nothing needs vendo
 
 Tag `v1.0.0` ran `.github/workflows/build.yml` green: check, clippy (`-D warnings`), tests, package,
 submit, poll, upload and release. The compile service answered `state: done` for
-`render_distance_cycler` 1.0.0, source
-`aec59fb4df2d52fb87e21c8d99ebadd2a0edc7f97a5c55d91b64d7f83c0c7fad`, ABI `arm64-v8a`, build
-`6b88e52b2be956e32007f632923a1cdabd07679b`, library `librender_distance_cycler.so` (138176 bytes),
-identity `... 1.99.1 ... none unwind`. The answer sits in the mod-builds release
-`mods-6b88e52b2be956e32007f632923a1cdabd07679b` as
-`aec59fb4df2d52fb87e21c8d99ebadd2.arm64-v8a.json` and `.so`. This NOTES update is after the tag, so
-the tagged source has the earlier text; the build result above is the outcome.
+`render_distance_cycler` 1.0.0, ABI `arm64-v8a`, build `6b88e52b2be956e32007f632923a1cdabd07679b`,
+library `librender_distance_cycler.so` (138176 bytes), identity
+`... 1.99.1 ... none unwind`.
+
+Packaging is deterministic (fixed mtimes, sorted file list, `zip -X`). The final package is
+`render-distance-cycler-1.0.0.smod` (7703 bytes, SHA-256
+`769e4aa161b8cec566e0c43a37c660dc0ff59b0441af20eb8b996a814557ca81`). Its answer sits in the mod-builds
+release `mods-6b88e52b2be956e32007f632923a1cdabd07679b` as
+`769e4aa161b8cec566e0c43a37c660dc.arm64-v8a.json` and `.so`. The library SHA-256 is
+`46c4f923ba4c14171a38571cc31e7f2f8b4b2460f777e3dc5aa75cfa818f1e89`, the same as the first
+(non-deterministic) package, so the packaging change did not alter the mod.
+
+The tag run was the first run on that ref, so it could only save a cache. Run 47561748939, the first
+dispatch on `master`, found none under that ref and saved one. Run 47562362469, the second dispatch
+on `master`, restored it and logged `Cache hit for:
+v0-rust-render-distance-cycler-6b88e52b2be956e32007f632923a1cdabd07679b-Linux-x64-33033577-c76386cc`,
+`Cache restored successfully`, and `Restored from cache key
+"v0-rust-render-distance-cycler-...-c76386cc" full match: true.` It rebuilt the same job hash and the
+service answered from the existing result.
+
+This NOTES text is after the tag, so the tagged source has the earlier text; the build result above
+is the outcome.
 
 ## Optional extras
 
