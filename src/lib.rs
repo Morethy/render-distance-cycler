@@ -15,6 +15,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 const DEBOUNCE_MS: u64 = 250;
+const EDITOR_KEY: &str = "key.keyboard.f8";
 pub(crate) const MOD_ID: &str = "render_distance_cycler";
 
 pub(crate) static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
@@ -47,6 +48,10 @@ impl Hooks for RenderDistanceCycler {
 
     fn input_key(&self, host: &mut dyn ClientHost, event: &mut InputKeyEvent<'_>) {
         if event.action != KeyAction::Press {
+            return;
+        }
+        if event.key == EDITOR_KEY && host.playing() {
+            host.mod_screen_open(MOD_ID);
             return;
         }
         let config = config(&*host);

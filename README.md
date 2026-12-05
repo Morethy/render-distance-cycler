@@ -5,7 +5,7 @@ A client mod for Starling that cycles the render distance through configurable p
 ## What it does
 
 Press `R` in game to step through the presets in order (default `8` then `2` then `120`, wrapping).
-Hold `Shift` to step backward. A press is ignored when the same key fired less than 250 ms ago, and
+Hold `Shift` to step backward. Press `F8` to open the settings editor. A press is ignored when the same key fired less than 250 ms ago, and
 while a text field, chat or a menu screen has input. A small panel confirms the new distance.
 
 When the current render distance is not one of the presets (for example, the player set 12 by hand),
@@ -13,7 +13,7 @@ the next press goes to the first preset.
 
 ## Install
 
-1. Build or download `render-distance-cycler-1.0.1.smod` from the releases page.
+1. Build or download `render-distance-cycler-1.0.2.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
 
@@ -22,13 +22,16 @@ the next press goes to the first preset.
 `config/render-distance-cycler.txt`, written on first launch with a comment above each option.
 Restart the game after editing the file, or use the in-game editor.
 
-**Options > Mods > Render Distance Cycler > Config** opens an editor for all six options. **Save**
-writes the file and applies the new values at once; **Cancel** or Escape leaves the file alone.
+**Options > Mods > Render Distance Cycler > Config** opens an editor for all six options on desktop.
+On Android the Mods page is Starling's native list: it shows a switch per mod and only offers
+Settings for mods that register settings, so a custom Config screen has no button there. Press
+**F8** in a world to open the editor on either platform. **Save** writes the file and applies the
+new values at once; **Cancel** or Escape leaves the file alone.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `presets` | `[8, 2, 120]` | Distances the key cycles through, in order. Two or more, distinct, each 2 to 128. |
-| `key` | `"R"` | Trigger key. A single letter or digit, or a full name such as `key.keyboard.f8`. |
+| `key` | `"R"` | Trigger key. A single letter or digit, or a full name such as `key.keyboard.j`. |
 | `reverse_modifier` | `"Shift"` | Held with `key` to step backward. `""` disables reverse. |
 | `notify` | `true` | Show the notification after each change. |
 | `notify_style` | `"toast"` | `toast`, `hud` or `chat`. |
