@@ -145,16 +145,30 @@ reader with `#` comments, kept free of third party crates so nothing needs vendo
 
 ## Assumptions
 
-- **[assumed]** The mixin helper can read `game.settings` and call `game.apply_settings()` and
+- The mixin helper can read `game.settings` and call `game.apply_settings()` and
   `game.is_logical_server()`. These are a private field and `pub(super)` methods of sibling modules;
-  a helper inlined into the `sunrise_client::game` copy sees them. The compile service build is the
-  first real check of this.
+  a helper inlined into the `sunrise_client::game` copy sees them. **Verified**: the compile service
+  built the package against preview 7 (`state: done`), and the resulting library exports the patched
+  `Game::tick` copy.
 - **[assumed]** The mod crate's statics are one instance shared by the hooks and the helper. The
   helper and both crates link into one library, so a `Mutex`/`AtomicI32` in the crate root is the
-  same memory in both.
-- **[assumed]** `InputKeyEvent` carries `modifiers`. The API docs and example show `key` and
-  `action`; `modifiers` is named in the hook declaration (`client_input.rs`). If the generated struct
-  lacks it, the crate fails to check and the fix is to read `host.modifiers()` in `input_key`.
+  same memory in both. The built library's symbols confirm the hooks and the helper call into the one
+  `render_distance_cycler` crate; only a device run can confirm the runtime behavior.
+- `InputKeyEvent` carries `modifiers`. The API docs and example show `key` and `action`; `modifiers`
+  is named in the hook declaration (`client_input.rs`). **Verified**: the crate compiled against the
+  generated event.
+
+## Build outcome
+
+Tag `v1.0.0` ran `.github/workflows/build.yml` green: check, clippy (`-D warnings`), tests, package,
+submit, poll, upload and release. The compile service answered `state: done` for
+`render_distance_cycler` 1.0.0, source
+`aec59fb4df2d52fb87e21c8d99ebadd2a0edc7f97a5c55d91b64d7f83c0c7fad`, ABI `arm64-v8a`, build
+`6b88e52b2be956e32007f632923a1cdabd07679b`, library `librender_distance_cycler.so` (138176 bytes),
+identity `... 1.99.1 ... none unwind`. The answer sits in the mod-builds release
+`mods-6b88e52b2be956e32007f632923a1cdabd07679b` as
+`aec59fb4df2d52fb87e21c8d99ebadd2.arm64-v8a.json` and `.so`. This NOTES update is after the tag, so
+the tagged source has the earlier text; the build result above is the outcome.
 
 ## Optional extras
 
