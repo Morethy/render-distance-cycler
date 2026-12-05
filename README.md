@@ -27,10 +27,11 @@ On Android, open **Options > Mods** and press the **Config** button that sits wi
 buttons; it opens the same editor. **Save** writes the file and applies the new values at once;
 **Cancel** or Escape leaves the file alone.
 
-The Android button is added by a game-crate mixin: `native_game_for` gets one more button, labelled
-Config and carrying the otherwise unused `NativeGameAct::BuildServer` action, and a `HEAD` mixin on
-`native_game_act` opens the config screen for that action. The render crate's native page has no
-extension point for a mod screen, so the button lives beside Compile and Restart instead.
+The Android button is added by game-crate mixins: a `HEAD` on `Game::render` adds one more button,
+labelled Config and carrying the otherwise unused `NativeGameAct::BuildServer` action, while the
+native Mods page is open; a `HEAD` on `Game::handle_option_events` turns that action into the config
+screen open. The render crate's native page has no extension point for a mod screen, so the button
+lives beside Compile and Restart instead.
 
 | Option | Default | Meaning |
 |---|---|---|

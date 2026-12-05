@@ -172,10 +172,10 @@ screen. The file stays the source of truth across launches; the editor is a fron
 - `InputKeyEvent` carries `modifiers`. The API docs and example show `key` and `action`; `modifiers`
   is named in the hook declaration (`client_input.rs`). **Verified**: the crate compiled against the
   generated event.
-- The new mixin targets exist and are mixable. `native_game_for` is a free function in the game crate;
-  `native_game_act` is a `pub(super)` method on `Game<'_>` in the same module. `native_builds` is
-  `#[cfg(target_os = "android")]`, so the functions are in the arm64-v8a function index, not the
-  Linux CI index. **Verified by source**; the compile-service build is the check.
+- The new mixin targets exist and are mixable. `Game::render` and `Game::handle_option_events`
+  are cross-platform game-crate methods, unlike the Android-only `native_game_for` and
+  `native_game_act` that the service rejected with `E_MIXIN_NOT_REPLACEABLE`. **Verified by source**;
+  the compile-service build is the check.
 
 ## Build outcome
 
@@ -239,19 +239,22 @@ Android. Registering a dummy setting would add a Settings button, but `Page::Nat
 settings, so the custom screen would still be unreachable.
 
 The render crate's `native_game_page_rows` is below the game crate and not marked
-`#[sunrise_mod_api_macros::replaceable]`, so it cannot be mixed in directly. The button is added in
-the game crate instead:
+`#[sunrise_mod_api_macros::replaceable]`, so it cannot be mixed in directly. The first attempt
+targeted `native_game_for` and `native_game_act` in the game crate, but both are
+`#[cfg(target_os = "android")]` and the service's function index has no replacement slot for them
+(`E_MIXIN_NOT_REPLACEABLE`). The working route uses cross-platform game-crate functions:
 
-- `native_game_for` (`sunrise_client::game::native_builds`) builds the page's
-  `NativeGame`. A `RETURN` mixin pushes `("Config", NativeGameAct::BuildServer)`. `BuildServer` is
-  handled by the game but never put on this page's buttons by the preview 7 source, so it is free
-  for this use.
-- `native_game_act` (`sunrise_client::game::native_builds::Game<'_>`) is the click
-  handler. A cancellable `HEAD` mixin turns `NativeGameAct::BuildServer` into
-  `create_config_screen(&*game, "render_distance_cycler")` and then
+- `Game::render` (`sunrise_client::game::Game<'_>::render`) runs every frame, including menus. A
+  `HEAD` mixin adds `("Config", NativeGameAct::BuildServer)` to `game.mod_list.native_game` while
+  `game.ui.options.stack.last()` is `Page::NativeGame`. `BuildServer` is handled by the game but
+  never put on this page's buttons by the preview 7 source, so it is free for this use.
+- `Game::handle_option_events`
+  (`sunrise_client::game::interface::options::Game<'_>::handle_option_events`) receives the page's
+  click. A `HEAD` mixin removes `Event::NativeGame(NativeGameAct::BuildServer)` from the event
+  vector, calls `create_config_screen(&*game, "render_distance_cycler")`, then
   `mod_screen_open("render_distance_cycler")`, setting `native_mod_screen_parent` the same way
-  `Event::ModConfigScreen` does. The helper reaches the private field because the target module is
-  a child of `game`; `native_game_act` is `pub(super)` and in the game crate, so it is mixable.
+  `Event::ModConfigScreen` does. Both helpers reach the private `ui`, `mod_list` and
+  `native_mod_screen_parent` fields because they are inlined into the `game` module or its child.
 
 The desktop `Options > Mods > ... > Config` button is unchanged. The rejected 1.0.2 F8 approach and
 its release/tag were removed; 1.1.0 is the config-button build. The compile-service result is
