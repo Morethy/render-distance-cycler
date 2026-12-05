@@ -69,7 +69,9 @@ jobs:
       - name: Package the mod
         run: |
           file="render-distance-cycler-$MOD_VERSION.smod"
-          zip -r "$file" sunrise-mod.toml Cargo.toml src
+          find sunrise-mod.toml Cargo.toml src -exec touch -d '2026-01-01 00:00:00 UTC' {} +
+          { printf '%s\n' sunrise-mod.toml Cargo.toml; find src -type f | LC_ALL=C sort; } \
+            | zip -X -@ "$file"
           unzip -l "$file"
 
       - name: Submit to the compile service and wait
