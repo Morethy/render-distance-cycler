@@ -226,6 +226,26 @@ DYN; its symbols include `register`, `screen_init_post`, `screen_render_backgrou
 `Game::tick`, and its strings include the editor labels. The config screen is in the built library;
 runtime behavior on a device is still untested.
 
+## 1.0.2 outcome
+
+The Android Mods page is Starling's `Page::NativeGame` (`options_ui/starling.rs`): a switch per mod
+and a side button only when the mod registers settings. It never shows the upstream `Page::Mods`
+Config button for a mod whose only config is a custom screen, and `Page::Mods` has no route in on
+Android. Registering a dummy setting would add a Settings button, but `Page::NativeMod` shows only
+settings, so the custom screen would still be unreachable. The mod now opens the editor with a fixed
+**F8** key in `input_key` when `host.playing()` (in a world, no screen); the desktop Config button
+still works. Do not set the cycle key to F8.
+
+Run 47578964706 is green. The compile service answered `state: done` for `render_distance_cycler`
+1.0.2, ABI `arm64-v8a`, build `6b88e52b2be956e32007f632923a1cdabd07679b`, library
+`librender_distance_cycler.so` (180232 bytes). The package is
+`render-distance-cycler-1.0.2.smod` (11167 bytes, SHA-256
+`bb1c465511f43877ef1497f7ec800995f9e6130e6ae38994f7b8325379b2f11b`), attached to release `v1.0.2`.
+Its answer sits in the mod-builds release `mods-6b88e52b2be956e32007f632923a1cdabd07679b` as
+`bb1c465511f43877ef1497f7ec800995.arm64-v8a.json` and `.so`. The library SHA-256 is
+`979003623f072b7f76e067336f0098a8a6b8a1ebc9678a5b008e66f81e1873ca`; it is ELF64 AArch64 DYN and
+exports `input_key` and the screen hooks. Device runtime behavior is still untested.
+
 ## Optional extras
 
 Five optional extras are skipped, each for the reason it gives; the config screen is implemented:
@@ -239,8 +259,9 @@ Five optional extras are skipped, each for the reason it gives; the config scree
 - **Frame-time guard**: the host exposes no stable average frame time to a client mod hook; skipped.
 - **Restore on exit**: the game keeps no "mod unloaded" callback for a client mod that would fire
   before the settings are saved; skipped.
-- **Config screen** (implemented, without hot reload): the Mods screen's Config button opens an
-  editor for all six options and Save applies them at once. Hot reload of an external file edit is
-  still not included; the file is read at `client_setup` and by the editor.
+- **Config screen** (implemented, without hot reload): the desktop Mods screen's Config button opens
+  an editor for all six options, and F8 opens it in a world on Android. Save applies them at once.
+  Hot reload of an external file edit is still not included; the file is read at `client_setup` and
+  by the editor.
 - **Last-used preset remembered**: skipped; the current distance is read from the live settings each
   press, which already tracks manual changes, so persistence was not needed.
