@@ -25,7 +25,7 @@ bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
 
 [[native.mixin]]
 id = "config_act"
-target = "sunrise_client::game::interface::options::Game<'_>::handle_option_events"
+target = "sunrise_client::game::options::Game<'_>::handle_option_events"
 kind = "HEAD"
 helper = "src/mixins/config_act.rs"
 bindings = [

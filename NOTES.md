@@ -249,7 +249,7 @@ targeted `native_game_for` and `native_game_act` in the game crate, but both are
   `game.ui.options.stack.last()` is `Page::NativeGame`. `BuildServer` is handled by the game but
   never put on this page's buttons by the preview 7 source, so it is free for this use.
 - `Game::handle_option_events`
-  (`sunrise_client::game::interface::options::Game<'_>::handle_option_events`) receives the page's
+  (`sunrise_client::game::options::Game<'_>::handle_option_events`) receives the page's
   click. A `HEAD` mixin removes `Event::NativeGame(NativeGameAct::BuildServer)` from the event
   vector, calls `create_config_screen(&*game, "render_distance_cycler")`, then
   `mod_screen_open("render_distance_cycler")`, setting `native_mod_screen_parent` the same way
