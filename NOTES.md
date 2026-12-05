@@ -47,9 +47,15 @@ A `mixins` pin that differed from it would fail with `E_MIXINS_IDENTITY`.
 - `register`: startup registration. It registers the config screen factory with
   `Registrar::register_config_screen`; the game's Mods screen then shows a Config button for the mod.
 - `screen_init_post` (version 4): the mod's own screen initialized. It mounts the editor's text
-  fields and buttons when `screen.mod_screen == Some("render_distance_cycler")`.
+  fields and buttons when `event.screen.mod_screen == Some("render_distance_cycler")`.
 - `screen_render_background` / `screen_render_foreground`: draw the editor's dim, panel, labels and
   error line around the mounted widgets.
+
+The generated trait wraps these hook arguments in event structs: `ScreenInitPostEvent` has
+`screen` and `widgets`, and `ScreenRenderBackgroundEvent` / `ScreenRenderForegroundEvent` have
+`draw` and `screen`. The vocab declarations show the same arguments flat; the wrapper is what the
+`#[mod_api::sunrise_mod]` expansion expects. **Verified**: the first 1.0.1 CI check failed on the
+flat signatures, and the event form compiled and exported the hooks.
 
 ## Registering a key and reading key events
 
@@ -194,9 +200,35 @@ service answered from the existing result.
 This NOTES text is after the tag, so the tagged source has the earlier text; the build result above
 is the outcome.
 
+## 1.0.1 outcome
+
+Version 1.0.1 adds the in-game Config screen after feedback that the Mods section had no config
+button. The Mods screen shows Config when a mod registered a config screen factory
+(`Registrar::register_config_screen`) or has settings. This mod has neither built-in settings (the
+setting kinds are toggle, choice, range and color, with no text fields) nor a file-only editor that
+the Mods screen can open, so the factory prepares a draft and returns `true`; the game then opens the
+mod screen (`game/interface/options.rs`, `Event::ModConfigScreen`). `screen_init_post` mounts four
+text fields and two buttons, the render hooks draw the panel, and Save validates, writes the file,
+updates the live config and closes.
+
+Run 47571934962 is green: check, clippy (`-D warnings`), tests, package, submit, poll, upload and
+release. The compile service answered `state: done` for `render_distance_cycler` 1.0.1, ABI
+`arm64-v8a`, build `6b88e52b2be956e32007f632923a1cdabd07679b`, library `librender_distance_cycler.so`
+(180056 bytes), identity `... 1.99.1 ... none unwind`.
+
+The package is `render-distance-cycler-1.0.1.smod` (11116 bytes, SHA-256
+`9148a38bc6e4a81f923ee12476ac4885643c6b1f8416199cc0b1b9bf36c2ff6c`), attached to release `v1.0.1`.
+Its answer sits in the mod-builds release `mods-6b88e52b2be956e32007f632923a1cdabd07679b` as
+`9148a38bc6e4a81f923ee12476ac4885.arm64-v8a.json` and `.so`. The library SHA-256 is
+`1298c9150a27d0594fc2d3e22d4dde1cd3f63312e3a744098c763bbc8c44bb04`. The library is ELF64 AArch64
+DYN; its symbols include `register`, `screen_init_post`, `screen_render_background`,
+`screen_render_foreground`, `client_setup`, `input_key`, `render_gui_post`, and the patched
+`Game::tick`, and its strings include the editor labels. The config screen is in the built library;
+runtime behavior on a device is still untested.
+
 ## Optional extras
 
-All six optional extras are skipped, each for the reason it gives:
+Five optional extras are skipped, each for the reason it gives; the config screen is implemented:
 
 - **Hold-to-peek**: needs a second key held across frames and a "return to previous" on release; the
   raw `input_key` hook gives press and release, but there is no reliable per-frame "still held" for an
