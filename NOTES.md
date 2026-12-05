@@ -1,0 +1,175 @@
+# NOTES
+
+Recon for Render Distance Cycler against Starling preview 7. Commit
+`6b88e52b2be956e32007f632923a1cdabd07679b`, tag `preview-2026.12.01`. Every fact below was read from
+the preview 7 source unless marked **[assumed]**.
+
+## Project layout and the `.smod` package
+
+A native mod is a Rust crate in a workspace the build lays out for it:
+
+- `sunrise-mod.toml` at the package root: `id`, `name`, `version`, `api`, `side`, and a `[native]`
+  table.
+- The crate sources under `src/`, the entry `impl Hooks` marked `#[mod_api::sunrise_mod]`.
+- `Cargo.toml` with `sunrise-mod-api` as a path dependency on `.sunrise/sdk/api/crates/sunrise-mod-api`.
+
+The package is a zip whose root holds `sunrise-mod.toml`, `Cargo.toml` and `src/**`
+(`crates/sunrise-mod-source/src/package.rs` builds the file list; `target/`, the manifest itself for a
+nested copy, assets, data and page files are skipped). `crates/sunrise-mod-package/src/manifest.rs`
+holds the pack and read logic.
+
+Manifest fields used here:
+
+| Key | Value | Why |
+|---|---|---|
+| `id` | `render_distance_cycler` | Must be a crate name: `tools/android_native_sdk.py` checks it against the crate-name pattern. |
+| `api` | `"0.2"` | Current API major. |
+| `side` | `"client"` | The mod only draws and reads client input. |
+| `[native] game` | `"26.3"` | The Minecraft version the build targets. |
+| `[native] sunrise` | the build commit | Pins the source the rows are checked against. |
+
+The `mixins` pin is deliberately left out. On the Android build path
+`MixinsIdentity::resolve(&bundles, None)` runs with no SDK, so it uses the patch tool's own revision
+(`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, `crates/sunrise-mod-package/src/mixins_tool.rs:19`).
+A `mixins` pin that differed from it would fail with `E_MIXINS_IDENTITY`.
+
+## Lifecycle hooks
+
+`crates/sunrise-mod-vocab/src/hooks/` holds every hook the API exposes. The ones this mod implements:
+
+- `client_setup` (version 2): fires once per game process, on the render thread, after the first
+  client load and before the title frame. Its `ClientSetupContext` exposes `config_dir()`
+  (`world/phase.rs`), where the config file is written.
+- `input_key` (version 2): after a window key event is handled, including repeats and consumed
+  shortcuts. Listen contract, it does not swallow the event.
+- `render_gui_post` (version 4): after the in-world HUD layer, before screens and toasts. Its
+  `event.draw` is a `DrawContext`.
+
+`Hooks` also has `register`, `client_tick_pre`/`post`, `render_frame_pre`/`post` and many more. None
+are needed here.
+
+## Registering a key and reading key events
+
+Two routes exist.
+
+1. **Registered mappings** (`Registrar::register_key_mapping`, `client/key_mapping.rs`): the key shows
+   on Options > Controls under the mod's name, the player can rebind it, and the choice is saved in
+   `sunrise-mods.txt`. Resolved once with `ClientHost::mod_key_mapping(owner, id)`.
+2. **Raw key events** (`input_key`, `client_input.rs:19`): the physical key name such as
+   `key.keyboard.r`, its layout key, the scan code, the `KeyAction`, and the modifier bits.
+
+This mod reads raw events, so the config file can name any key without a registration step.
+
+### R and the existing bindings
+
+`key.keyboard.r` is not a default binding in vanilla (`crates/sunrise-client-input/src/keybinds.rs`
+does not map it). The only Sunrise mapping of `R` is the debug `SUNRISE_ACTIONS` `RecordSession`
+entry (`crates/sunrise-client/src/debug_keys.rs`), which is off unless the AI Agent page turns it on.
+Because `input_key` is a listen contract, the mod never consumes the event, so any other action bound
+to `R` still runs.
+
+## Reading and writing the render distance
+
+The client graphics options (`ClientGraphicsOptions`, `client/types.rs`) expose `render_distance: i32`
+as a read-only snapshot. There is no API call that sets it: `set_session_vsync`,
+`set_session_clouds` and `set_session_view_bobbing` are the only session video writes, and none touch
+the render distance.
+
+The value lives in `Game::settings.render_distance` (`Settings.render_distance`, an `i32`, in
+`crates/sunrise-client-render/src/settings.rs`). The game's own control command changes it in
+`crates/sunrise-client/src/game/runtime/control.rs`:
+
+```
+"render-distance" => {
+    let n: i32 = arg(1)?.parse()?;
+    let max = sunrise_client::options_file::MAX_RENDER_DISTANCE;
+    if !(2..=max).contains(&n) { return Err(...); }
+    self.settings.render_distance = n;
+    self.apply_settings();
+    ...
+}
+```
+
+`MAX_RENDER_DISTANCE` is 128 (`crates/sunrise-client-render/src/options_file.rs:92`); vanilla stops
+at 32. `apply_settings` (`game/interface/render_settings.rs`) reconfigures streaming and the renderer
+for the new distance.
+
+This mod does the same through a mixin helper. The target is the start of `Game::tick`
+(`crates/sunrise-client/src/game.rs`), which runs every tick on both the client and the integrated
+server, so the helper returns at once when `game.is_logical_server()` is true. The value is clamped
+to 2 to 128, the same range the control command enforces.
+
+## Notifications and drawing
+
+`render_gui_post` hands a `DrawContext` (`host/draw.rs`): `size`, `fill`, `fill_gradient`, `quad`,
+`text`, `text_scaled`, `text_width`, `draw_gui` and more. The panel uses `fill` for the box, border,
+icon and timer bar, and `text`/`text_scaled` for the two rows.
+
+The host also offers `add_toast(ModToast)`, `chat_line(Text)` and `set_overlay_message(Text, bool)`.
+All three need `&mut dyn ClientHost`, and they add game styled items (a toast slot, a chat line, the
+action bar). Because the change is applied inside `Game::tick`, which has no host, and because the
+notification must show the value the tick actually applied, this mod draws its own panel in
+`render_gui_post` and does not use those three calls.
+
+Deviations from the design, all recorded here:
+
+- **`toast`**: drawn exactly as specified (104 x 29 panel, notched corners, concentric tier icon,
+  timer bar, fade in the last 150 ms), from the API's `fill`/`text`/`text_scaled` primitives rather
+  than a sprite. There is no custom font, so the game's default font is used, scaled 1.5x for the
+  value.
+- **`hud`**: the same two text rows, centred near the top, no panel and no icon.
+- **`chat`**: one centred line, `Render distance: <value> (was <previous>)`. This is drawn in the HUD
+  rather than pushing a line into the chat log, because `chat_line` needs `&mut dyn ClientHost` and
+  the mod has only the read-only host at draw time.
+- **Styles it cannot draw**: none. All three styles are implemented.
+
+The timer uses the standard library `Instant` because the helper (inside `Game::tick`) has no host
+clock; `render_gui_post` reads it back to compute the elapsed time.
+
+## Config storage
+
+`Host::config_dir()` is the game's shared `config/` folder beside `options.txt`. The mod writes
+`render-distance-cycler.txt` there on first launch. Parsing is a small hand written `key = value`
+reader with `#` comments, kept free of third party crates so nothing needs vendoring.
+
+## Toolchain and the build
+
+- Rust is pinned in `tools/ci/rust-version` (1.99.1). The crate uses edition 2024.
+- The mod builds through `starling-client/mod-builds`. Pushing the tag makes this repo run
+  `cargo check` and `cargo test` against the pinned Starling source (via a `.sunrise/sdk/api`
+  symlink), zip the `.smod`, and submit it to the compile service at
+  `https://starling-compile.starling-client.workers.dev/v2/mod?build=<commit>&abi=arm64-v8a`. The
+  service builds it against the prebuilt, staged game for that commit with the patch tool.
+- The only crate dependency is `sunrise-mod-api`. The service only allows plain version specs from
+  the game's own lock or the API crate, so no other crates are used.
+
+## Assumptions
+
+- **[assumed]** The mixin helper can read `game.settings` and call `game.apply_settings()` and
+  `game.is_logical_server()`. These are a private field and `pub(super)` methods of sibling modules;
+  a helper inlined into the `sunrise_client::game` copy sees them. The compile service build is the
+  first real check of this.
+- **[assumed]** The mod crate's statics are one instance shared by the hooks and the helper. The
+  helper and both crates link into one library, so a `Mutex`/`AtomicI32` in the crate root is the
+  same memory in both.
+- **[assumed]** `InputKeyEvent` carries `modifiers`. The API docs and example show `key` and
+  `action`; `modifiers` is named in the hook declaration (`client_input.rs`). If the generated struct
+  lacks it, the crate fails to check and the fix is to read `host.modifiers()` in `input_key`.
+
+## Optional extras
+
+All six optional extras are skipped, each for the reason it gives:
+
+- **Hold-to-peek**: needs a second key held across frames and a "return to previous" on release; the
+  raw `input_key` hook gives press and release, but there is no reliable per-frame "still held" for an
+  unregistered key, so it was skipped. Registered mappings could do it, but that changes the config
+  model beyond the task's option table.
+- **Direct keys**: one binding per preset would need a registration and a bind UI per preset; skipped
+  to keep the config to the listed options.
+- **Frame-time guard**: the host exposes no stable average frame time to a client mod hook; skipped.
+- **Restore on exit**: the game keeps no "mod unloaded" callback for a client mod that would fire
+  before the settings are saved; skipped.
+- **Config hot reload / settings screen**: skipped; the config is read at `client_setup`, which is
+  once per process.
+- **Last-used preset remembered**: skipped; the current distance is read from the live settings each
+  press, which already tracks manual changes, so persistence was not needed.

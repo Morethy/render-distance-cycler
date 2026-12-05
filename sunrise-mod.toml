@@ -1,0 +1,17 @@
+id = "render_distance_cycler"
+name = "Render Distance Cycler"
+version = "1.0.0"
+description = "Cycles the client render distance through configurable presets with one key."
+api = "0.2"
+side = "client"
+
+[native]
+game = "26.3"
+sunrise = "6b88e52b2be956e32007f632923a1cdabd07679b"
+
+[[native.mixin]]
+id = "apply"
+target = "sunrise_client::game::Game<'_>::tick"
+kind = "HEAD"
+helper = "src/mixins/apply.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
