@@ -2,7 +2,7 @@ fn config_button(game: &mut Game<'_>) {
     if game.ui.options.stack.last() != Some(&sunrise_client::options_ui::Page::NativeGame) {
         return;
     }
-    let Some(page) = game.mod_list.native_game.as_mut() else {
+    let Some(page) = game.settings.mods.native_game.as_mut() else {
         return;
     };
     let act = sunrise_client::mod_list::NativeGameAct::BuildServer;
