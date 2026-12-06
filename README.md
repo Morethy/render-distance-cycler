@@ -18,14 +18,20 @@ the values currently saved on disk.
 
 ## Install
 
-1. Download `render-distance-cycler-1.3.2.smod` from the releases page.
+1. Download `render-distance-cycler-1.4.0.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
 4. Open Options, then the Mods page, and press Config to edit the settings in game.
 
 ## Config screen
 
-The screen is drawn at a fixed 1280 by 800 layout and scales to the window.
+The screen fills the window. A 1280 by 720 virtual layout scales to the height on wide screens,
+widening the left panels and pinning the right column to the right edge. On narrow screens it scales
+to the width and centers vertically.
+
+While a world is loaded, the vanilla in-world menu background darkens the game behind the editor. On
+the title screen the opaque menu background texture is used because the engine does not draw the
+title under a mod screen.
 
 ### Presets
 

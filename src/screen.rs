@@ -9,7 +9,10 @@ use mod_api::{ClientHost, DrawContext, ScreenView};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const VW: f32 = 1280.0;
-const VH: f32 = 800.0;
+const VH: f32 = 720.0;
+const MARGIN: f32 = 24.0;
+const GAP: f32 = 16.0;
+const RIGHT_W: f32 = 416.0;
 
 const BG: u32 = 0xFF14_171B;
 const BG_DARK: u32 = 0xFF0D_0F12;
@@ -28,13 +31,6 @@ const RED: u32 = 0xFFF0_7A66;
 const TEAL: u32 = 0xFF16_303A;
 const TEAL_LIGHT: u32 = 0xFF1B_3B43;
 const TEAL_LINE: u32 = 0xFF25_494B;
-
-const PRESETS: [f32; 4] = [24.0, 96.0, 800.0, 224.0];
-const SHORTCUT: [f32; 4] = [24.0, 332.0, 800.0, 176.0];
-const NOTIFY: [f32; 4] = [24.0, 520.0, 800.0, 208.0];
-const SAVED: [f32; 4] = [840.0, 464.0, 416.0, 264.0];
-const CYCLE: [f32; 4] = [840.0, 320.0, 416.0, 128.0];
-const PREVIEW_BOX: [f32; 4] = [840.0, 118.0, 416.0, 186.0];
 
 static OPEN: Mutex<Option<Arc<Mutex<State>>>> = Mutex::new(None);
 
@@ -231,8 +227,7 @@ impl State {
         self.preset_scroll = next.clamp(0, max as isize) as usize;
     }
 
-    fn set_duration_from_slider(&mut self, pointer_x: f32) {
-        let slider = slider_rect();
+    fn set_duration_from_slider(&mut self, slider: [f32; 4], pointer_x: f32) {
         let fraction = ((pointer_x - slider[0]) / slider[2]).clamp(0.0, 1.0);
         let value = (500.0 + fraction * 9_500.0).round() as u64 / 100;
         self.duration_text = (value * 100).max(500).to_string();
@@ -303,6 +298,7 @@ impl ScreenWidget for ConfigWidget {
             &state,
             layout.virtual_mouse(mouse),
             host.millis(),
+            host.local_player().is_some(),
         );
     }
 
@@ -319,7 +315,7 @@ impl ScreenWidget for ConfigWidget {
         }
         let layout = Layout::new(self.size);
         let p = layout.virtual_mouse(mouse);
-        if !inside([0.0, 0.0, VW, VH], p) {
+        if !inside([0.0, 0.0, layout.vw, VH], p) {
             return false;
         }
         let mut state = self.state();
@@ -328,17 +324,17 @@ impl ScreenWidget for ConfigWidget {
             state.focus = Focus::None;
         }
 
-        if inside(hit(save_rect(), 4.0, 4.0), p) {
+        if inside(hit(save_rect(&layout), 4.0, 4.0), p) {
             if state.valid() {
                 state.save(host);
             }
             return true;
         }
-        if inside(hit(reset_rect(), 4.0, 4.0), p) {
+        if inside(hit(reset_rect(&layout), 4.0, 4.0), p) {
             state.reset();
             return true;
         }
-        if inside(hit(notify_toggle_rect(), 8.0, 10.0), p) {
+        if inside(hit(notify_toggle_rect(&layout), 8.0, 10.0), p) {
             state.notify = !state.notify;
             state.status = Status::Idle;
             state.focus = Focus::None;
@@ -349,46 +345,46 @@ impl ScreenWidget for ConfigWidget {
                 .into_iter()
                 .enumerate()
             {
-                if inside(style_rect(index), p) {
+                if inside(style_rect(&layout, index), p) {
                     state.notify_style = style;
                     state.status = Status::Idle;
                     state.focus = Focus::None;
                     return true;
                 }
             }
-            if inside(hit(slider_rect(), 4.0, 12.0), p) {
+            if inside(hit(slider_rect(&layout), 4.0, 12.0), p) {
                 state.slider_drag = true;
                 state.focus = Focus::None;
-                state.set_duration_from_slider(p[0]);
+                state.set_duration_from_slider(slider_rect(&layout), p[0]);
                 return true;
             }
-            if inside(hit(duration_field_rect(), 4.0, 6.0), p) {
+            if inside(hit(duration_field_rect(&layout), 4.0, 6.0), p) {
                 state.focus = Focus::Duration;
                 return true;
             }
         }
-        if inside(hit(key_field_rect(), 4.0, 6.0), p) {
+        if inside(hit(key_field_rect(&layout), 4.0, 6.0), p) {
             state.focus = Focus::Key;
             return true;
         }
-        if inside(hit(key_capture_rect(), 4.0, 6.0), p) {
+        if inside(hit(key_capture_rect(&layout), 4.0, 6.0), p) {
             state.focus = Focus::Key;
             state.capture_key = true;
             return true;
         }
         for index in 0..5 {
-            if inside(hit(modifier_rect(index), 2.0, 8.0), p) {
+            if inside(hit(modifier_rect(&layout, index), 2.0, 8.0), p) {
                 state.reverse_modifier = modifier_bits(index);
                 state.status = Status::Idle;
                 state.focus = Focus::None;
                 return true;
             }
         }
-        if inside(hit(scroll_left_rect(), 6.0, 6.0), p) {
+        if inside(hit(scroll_left_rect(&layout), 6.0, 6.0), p) {
             state.scroll_presets(-1);
             return true;
         }
-        if inside(hit(scroll_right_rect(), 6.0, 6.0), p) {
+        if inside(hit(scroll_right_rect(&layout), 6.0, 6.0), p) {
             state.scroll_presets(1);
             return true;
         }
@@ -397,7 +393,7 @@ impl ScreenWidget for ConfigWidget {
             if index >= state.presets.len() {
                 break;
             }
-            let card = preset_card_rect(slot);
+            let card = preset_card_rect(&layout, slot);
             if inside(hit(remove_rect(card), 6.0, 6.0), p) {
                 state.remove_preset(index);
                 return true;
@@ -415,11 +411,11 @@ impl ScreenWidget for ConfigWidget {
                 return true;
             }
         }
-        if inside(hit(add_field_rect(), 3.0, 4.0), p) {
+        if inside(hit(add_field_rect(&layout), 3.0, 4.0), p) {
             state.focus = Focus::Add;
             return true;
         }
-        if inside(hit(add_button_rect(), 3.0, 4.0), p) {
+        if inside(hit(add_button_rect(&layout), 3.0, 4.0), p) {
             state.add_preset();
             state.focus = Focus::Add;
             return true;
@@ -453,7 +449,7 @@ impl ScreenWidget for ConfigWidget {
         let p = layout.virtual_mouse(mouse);
         let mut state = self.state();
         if state.slider_drag {
-            state.set_duration_from_slider(p[0]);
+            state.set_duration_from_slider(slider_rect(&layout), p[0]);
             return true;
         }
         false
@@ -468,7 +464,7 @@ impl ScreenWidget for ConfigWidget {
     ) -> bool {
         let layout = Layout::new(self.size);
         let p = layout.virtual_mouse(mouse);
-        if !inside(PRESETS, p) || self.state().presets.len() <= 3 {
+        if !inside(layout.presets(), p) || self.state().presets.len() <= 3 {
             return false;
         }
         let delta = if scroll[1] > 0.0 {
@@ -671,8 +667,8 @@ pub(crate) fn closing(screen: &ScreenView<'_>) {
 
 struct Layout {
     scale: f32,
-    ox: f32,
     oy: f32,
+    vw: f32,
 }
 
 impl Layout {
@@ -680,18 +676,50 @@ impl Layout {
         let scale = (size[0] / VW).min(size[1] / VH).max(0.01);
         Self {
             scale,
-            ox: (size[0] - VW * scale) / 2.0,
             oy: (size[1] - VH * scale) / 2.0,
+            vw: size[0] / scale,
         }
     }
 
+    fn left_w(&self) -> f32 {
+        (self.vw - MARGIN * 2.0 - GAP - RIGHT_W).max(800.0)
+    }
+
+    fn right_x(&self) -> f32 {
+        self.vw - MARGIN - RIGHT_W
+    }
+
+    fn presets(&self) -> [f32; 4] {
+        [MARGIN, 96.0, self.left_w(), 216.0]
+    }
+
+    fn shortcut(&self) -> [f32; 4] {
+        [MARGIN, 324.0, self.left_w(), 164.0]
+    }
+
+    fn notify(&self) -> [f32; 4] {
+        [MARGIN, 500.0, self.left_w(), 166.0]
+    }
+
+    fn preview(&self) -> [f32; 4] {
+        [self.right_x(), 118.0, RIGHT_W, 186.0]
+    }
+
+    fn cycle(&self) -> [f32; 4] {
+        [self.right_x(), 318.0, RIGHT_W, 116.0]
+    }
+
+    fn saved(&self) -> [f32; 4] {
+        [self.right_x(), 446.0, RIGHT_W, 220.0]
+    }
+
     fn point(&self, x: f32, y: f32) -> [f32; 2] {
-        [self.ox + x * self.scale, self.oy + y * self.scale]
+        [x * self.scale, self.oy + y * self.scale]
     }
 
     fn rect(&self, rect: [f32; 4]) -> [f32; 4] {
         [
-            self.ox + rect[0] * self.scale,
+            rect[0] * self.scale,
             self.oy + rect[1] * self.scale,
             rect[2] * self.scale,
             rect[3] * self.scale,
@@ -699,10 +727,7 @@ impl Layout {
     }
 
     fn virtual_mouse(&self, mouse: [f32; 2]) -> [f32; 2] {
-        [
-            (mouse[0] - self.ox) / self.scale,
-            (mouse[1] - self.oy) / self.scale,
-        ]
+        [mouse[0] / self.scale, (mouse[1] - self.oy) / self.scale]
     }
 }
 
@@ -712,10 +737,11 @@ fn draw_screen(
     state: &State,
     mouse: [f32; 2],
     millis: u64,
+    in_world: bool,
 ) {
     let size = draw.size();
-    draw.fill([0.0, 0.0, size[0], size[1]], BG);
-    draw.fill_gradient([0.0, 0.0, size[0], size[1]], 0xFF16_191D, BG_DARK);
+    draw.draw_menu_background([0.0, 0.0, size[0], size[1]], in_world);
+    draw.fill([0.0, 0.0, size[0], size[1]], 0x3310_1418);
 
     text(draw, layout, "Preset cycling", 24.0, 18.0, 2.8, TEXT);
     text(
@@ -744,10 +770,11 @@ fn draw_presets(
     mouse: [f32; 2],
     millis: u64,
 ) {
-    panel(draw, layout, PRESETS);
-    let px = PRESETS[0];
-    let py = PRESETS[1];
-    let pw = PRESETS[2];
+    let panel_rect = layout.presets();
+    panel(draw, layout, panel_rect);
+    let px = panel_rect[0];
+    let py = panel_rect[1];
+    let pw = panel_rect[2];
     let pad = 20.0;
     text(draw, layout, "Presets", px + pad, py + 16.0, 1.6, TEXT);
     let chip_x = px + pad + text_width(draw, "Presets", 1.6) + 10.0;
@@ -776,7 +803,7 @@ fn draw_presets(
         small_button(
             draw,
             layout,
-            scroll_left_rect(),
+            scroll_left_rect(&layout),
             "<",
             mouse,
             state.preset_scroll > 0,
@@ -784,7 +811,7 @@ fn draw_presets(
         small_button(
             draw,
             layout,
-            scroll_right_rect(),
+            scroll_right_rect(&layout),
             ">",
             mouse,
             state.preset_scroll < state.presets.len().saturating_sub(3),
@@ -793,7 +820,7 @@ fn draw_presets(
 
     if state.presets.is_empty() {
         for slot in 0..2 {
-            let card = preset_card_rect(slot);
+            let card = preset_card_rect(&layout, slot);
             draw.fill(layout.rect(card), CARD);
             border(draw, layout, card, BORDER);
             text_center(
@@ -810,7 +837,7 @@ fn draw_presets(
             draw,
             layout,
             "No presets yet",
-            PRESETS[0] + pad + 148.0,
+            px + pw / 2.0,
             py + 158.0,
             1.1,
             TEXT,
@@ -914,7 +941,7 @@ fn draw_preset_card(
     slot: usize,
     mouse: [f32; 2],
 ) {
-    let card = preset_card_rect(slot);
+    let card = preset_card_rect(&layout, slot);
     let value = state.presets[index];
     let invalid = !(MIN_RENDER_DISTANCE..=MAX_RENDER_DISTANCE).contains(&value);
     let active = value == state.live_distance;
@@ -982,7 +1009,7 @@ fn draw_add_card(
     mouse: [f32; 2],
     millis: u64,
 ) {
-    let card = add_card_rect();
+    let card = add_card_rect(&layout);
     draw.fill(layout.rect(card), CARD);
     border(draw, layout, card, BORDER);
     text(
@@ -998,7 +1025,7 @@ fn draw_add_card(
         draw,
         layout,
         FieldSpec {
-            rect: add_field_rect(),
+            rect: add_field_rect(&layout),
             value: &state.add_text,
             placeholder: "2 to 128",
             focused: state.focus == Focus::Add,
@@ -1009,11 +1036,11 @@ fn draw_add_card(
     button(
         draw,
         layout,
-        add_button_rect(),
+        add_button_rect(&layout),
         "Add to end",
         true,
         true,
-        inside(add_button_rect(), mouse),
+        inside(add_button_rect(&layout), mouse),
     );
 }
 
@@ -1024,9 +1051,11 @@ fn draw_shortcut(
     mouse: [f32; 2],
     millis: u64,
 ) {
-    panel(draw, layout, SHORTCUT);
-    let px = SHORTCUT[0];
-    let py = SHORTCUT[1];
+    let panel_rect = layout.shortcut();
+    panel(draw, layout, panel_rect);
+    let px = panel_rect[0];
+    let py = panel_rect[1];
+    let pw = panel_rect[2];
     text(draw, layout, "Shortcut", px + 20.0, py + 16.0, 1.6, TEXT);
 
     let key_label = display_key(&state.key_text);
@@ -1112,13 +1141,13 @@ fn draw_shortcut(
         );
     }
 
-    let x = px + 300.0;
+    let x = px + pw - 500.0;
     text(draw, layout, "Cycle key", x, py + 48.0, 0.85, MUTED_LIGHT);
     field(
         draw,
         layout,
         FieldSpec {
-            rect: key_field_rect(),
+            rect: key_field_rect(&layout),
             value: &state.key_text,
             placeholder: "",
             focused: state.focus == Focus::Key,
@@ -1129,7 +1158,7 @@ fn draw_shortcut(
     button(
         draw,
         layout,
-        key_capture_rect(),
+        key_capture_rect(&layout),
         if state.capture_key {
             "Press any key..."
         } else {
@@ -1137,7 +1166,7 @@ fn draw_shortcut(
         },
         false,
         true,
-        inside(key_capture_rect(), mouse),
+        inside(key_capture_rect(&layout), mouse),
     );
     text(
         draw,
@@ -1162,7 +1191,7 @@ fn draw_shortcut(
         .into_iter()
         .enumerate()
     {
-        let rect = modifier_rect(index);
+        let rect = modifier_rect(&layout, index);
         let selected = state.reverse_modifier == modifier_bits(index);
         let hover = inside(rect, mouse);
         let fill = if selected {
@@ -1189,7 +1218,7 @@ fn draw_shortcut(
         layout,
         "Hold it with the cycle key to step backward. None turns reverse off.",
         x,
-        py + 160.0,
+        py + 150.0,
         0.72,
         MUTED,
     );
@@ -1202,9 +1231,10 @@ fn draw_notification(
     mouse: [f32; 2],
     millis: u64,
 ) {
-    panel(draw, layout, NOTIFY);
-    let px = NOTIFY[0];
-    let py = NOTIFY[1];
+    let panel_rect = layout.notify();
+    panel(draw, layout, panel_rect);
+    let px = panel_rect[0];
+    let py = panel_rect[1];
     let pad = 20.0;
     text(
         draw,
@@ -1229,12 +1259,18 @@ fn draw_notification(
         draw,
         layout,
         "Show a message when the preset changes",
-        notify_toggle_rect()[0] - 10.0,
+        notify_toggle_rect(&layout)[0] - 10.0,
         py + 20.0,
         0.75,
         MUTED,
     );
-    toggle(draw, layout, notify_toggle_rect(), state.notify, mouse);
+    toggle(
+        draw,
+        layout,
+        notify_toggle_rect(&layout),
+        state.notify,
+        mouse,
+    );
 
     text(
         draw,
@@ -1254,7 +1290,7 @@ fn draw_notification(
     let descriptions = ["Top right corner", "Above the hotbar", "In the chat window"];
     for index in 0..3 {
         let style = [NotifyStyle::Toast, NotifyStyle::Hud, NotifyStyle::Chat][index];
-        let rect = style_rect(index);
+        let rect = style_rect(&layout, index);
         let selected = state.notify_style == style;
         let enabled = state.notify;
         let hover = enabled && inside(rect, mouse);
@@ -1268,20 +1304,20 @@ fn draw_notification(
         draw.fill(layout.rect(rect), CARD);
         border(draw, layout, rect, border_color);
         draw_style_preview(draw, layout, rect, style, enabled);
-        text(
+        text_center(
             draw,
             layout,
             labels[index],
-            rect[0] + 8.0,
+            rect[0] + rect[2] / 2.0,
             rect[1] + 68.0,
             0.85,
             if enabled { TEXT } else { MUTED },
         );
-        text(
+        text_center(
             draw,
             layout,
             descriptions[index],
-            rect[0] + 8.0,
+            rect[0] + rect[2] / 2.0,
             rect[1] + 82.0,
             0.68,
             if enabled { MUTED } else { FAINT },
@@ -1299,9 +1335,10 @@ fn draw_style_preview(
     enabled: bool,
 ) {
     let color = if enabled { GREEN } else { FAINT };
+    let x = rect[0] + (rect[2] - 150.0) / 2.0;
     match style {
         NotifyStyle::Toast => {
-            let box_rect = [rect[0] + 78.0, rect[1] + 10.0, 58.0, 20.0];
+            let box_rect = [x + 78.0, rect[1] + 10.0, 58.0, 20.0];
             draw.fill(layout.rect(box_rect), 0xCC0D0F12);
             border(draw, layout, box_rect, BORDER);
             draw.fill(
@@ -1319,34 +1356,26 @@ fn draw_style_preview(
         }
         NotifyStyle::Hud => {
             draw.fill(
-                layout.rect([rect[0] + 18.0, rect[1] + 32.0, 112.0, 12.0]),
+                layout.rect([x + 18.0, rect[1] + 32.0, 112.0, 12.0]),
                 0xCC0D0F12,
             );
-            draw.fill(
-                layout.rect([rect[0] + 26.0, rect[1] + 36.0, 96.0, 4.0]),
-                color,
-            );
+            draw.fill(layout.rect([x + 26.0, rect[1] + 36.0, 96.0, 4.0]), color);
         }
         NotifyStyle::Chat => {
             draw.fill(
-                layout.rect([rect[0] + 12.0, rect[1] + 24.0, 126.0, 20.0]),
+                layout.rect([x + 12.0, rect[1] + 24.0, 126.0, 20.0]),
                 0xCC0D0F12,
             );
-            draw.fill(
-                layout.rect([rect[0] + 18.0, rect[1] + 29.0, 72.0, 3.0]),
-                color,
-            );
-            draw.fill(
-                layout.rect([rect[0] + 18.0, rect[1] + 35.0, 102.0, 3.0]),
-                MUTED,
-            );
+            draw.fill(layout.rect([x + 18.0, rect[1] + 29.0, 72.0, 3.0]), color);
+            draw.fill(layout.rect([x + 18.0, rect[1] + 35.0, 102.0, 3.0]), MUTED);
         }
     }
 }
 
 fn draw_duration(draw: &mut dyn DrawContext, layout: &Layout, state: &State, millis: u64) {
-    let x = NOTIFY[0] + 520.0;
-    let y = NOTIFY[1] + 62.0;
+    let panel = layout.notify();
+    let x = panel[0] + panel[2] - 280.0;
+    let y = panel[1] + 62.0;
     let w = 260.0;
     let enabled = state.notify;
     let label_color = if enabled { MUTED_LIGHT } else { MUTED };
@@ -1380,7 +1409,7 @@ fn draw_duration(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mil
         label_color,
     );
 
-    let track = slider_rect();
+    let track = slider_rect(&layout);
     draw.fill(
         layout.rect(track),
         if enabled { BORDER_LIGHT } else { BORDER },
@@ -1398,7 +1427,7 @@ fn draw_duration(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mil
         text(draw, layout, label, label_x, track[1] + 18.0, 0.65, MUTED);
     }
 
-    let field_rect = duration_field_rect();
+    let field_rect = duration_field_rect(&layout);
     field(
         draw,
         layout,
@@ -1423,10 +1452,11 @@ fn draw_duration(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mil
 }
 
 fn draw_preview(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
-    text(draw, layout, "Preview", PREVIEW_BOX[0], 96.0, 1.3, TEXT);
-    draw.fill(layout.rect(PREVIEW_BOX), BG_DARK);
-    border(draw, layout, PREVIEW_BOX, BORDER);
-    let inner = inset(PREVIEW_BOX, 2.0);
+    let preview = layout.preview();
+    text(draw, layout, "Preview", preview[0], 96.0, 1.3, TEXT);
+    draw.fill(layout.rect(preview), BG_DARK);
+    border(draw, layout, preview, BORDER);
+    let inner = inset(preview, 2.0);
     draw.fill_gradient(
         layout.rect([inner[0], inner[1], inner[2], inner[3] * 0.66]),
         TEAL,
@@ -1500,7 +1530,7 @@ fn draw_preview(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
     } else {
         "Notifications are off. The preset still changes.".to_owned()
     };
-    text(draw, layout, &caption, PREVIEW_BOX[0], 310.0, 0.75, MUTED);
+    text(draw, layout, &caption, preview[0], 310.0, 0.75, MUTED);
 }
 
 fn draw_preview_notice(
@@ -1585,9 +1615,10 @@ fn draw_preview_notice(
 }
 
 fn draw_cycle(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
-    panel(draw, layout, CYCLE);
-    let px = CYCLE[0];
-    let py = CYCLE[1];
+    let panel_rect = layout.cycle();
+    panel(draw, layout, panel_rect);
+    let px = panel_rect[0];
+    let py = panel_rect[1];
     text(draw, layout, "Cycle order", px + 20.0, py + 14.0, 1.3, TEXT);
     let key = display_key(&state.key_text);
     text(
@@ -1663,9 +1694,11 @@ fn draw_sequence(
 }
 
 fn draw_saved(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
-    panel(draw, layout, SAVED);
-    let px = SAVED[0];
-    let py = SAVED[1];
+    let panel_rect = layout.saved();
+    panel(draw, layout, panel_rect);
+    let px = panel_rect[0];
+    let py = panel_rect[1];
+    let pw = panel_rect[2];
     text(
         draw,
         layout,
@@ -1716,9 +1749,9 @@ fn draw_saved(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
             if ok { TEXT } else { RED },
         );
         if ok {
-            text(draw, layout, "OK", px + SAVED[2] - 38.0, y, 0.75, GREEN);
+            text(draw, layout, "OK", px + pw - 38.0, y, 0.75, GREEN);
         } else {
-            text(draw, layout, "X", px + SAVED[2] - 32.0, y, 0.8, RED);
+            text(draw, layout, "X", px + pw - 32.0, y, 0.8, RED);
         }
     }
     text(
@@ -1726,7 +1759,7 @@ fn draw_saved(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
         layout,
         "config/render-distance-cycler.txt",
         px + 20.0,
-        py + 222.0,
+        py + 200.0,
         0.72,
         MUTED,
     );
@@ -1750,54 +1783,53 @@ fn draw_footer(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mouse
         _ if state.dirty() => ("Unsaved changes".to_owned(), GOLD),
         Status::Saved | Status::Idle => ("All changes saved".to_owned(), GREEN),
     };
-    dot(draw, layout, 24.0, 756.0, color);
-    let status = elide(draw, &text_value, 800.0, 0.9);
-    text(draw, layout, &status, 36.0, 750.0, 0.9, color);
+    dot(draw, layout, 24.0, 692.0, color);
+    let status = elide(draw, &text_value, layout.right_x() - 48.0, 0.9);
+    text(draw, layout, &status, 36.0, 686.0, 0.9, color);
     button(
         draw,
         layout,
-        reset_rect(),
+        reset_rect(&layout),
         "Reset to defaults",
         false,
         true,
-        inside(reset_rect(), mouse),
+        inside(reset_rect(&layout), mouse),
     );
     button(
         draw,
         layout,
-        save_rect(),
+        save_rect(&layout),
         "Save changes",
         true,
         state.valid(),
-        inside(save_rect(), mouse),
+        inside(save_rect(&layout), mouse),
     );
 }
 
-fn preset_card_rect(slot: usize) -> [f32; 4] {
+fn preset_card_rect(layout: &Layout, slot: usize) -> [f32; 4] {
+    let panel = layout.presets();
+    let pad = 20.0;
+    let gap = 12.0;
+    let width = (panel[2] - pad * 2.0 - gap * 3.0) / 4.0;
     [
-        PRESETS[0] + 20.0 + slot as f32 * 148.0,
-        PRESETS[1] + 58.0,
-        136.0,
+        panel[0] + pad + slot as f32 * (width + gap),
+        panel[1] + 58.0,
+        width,
         92.0,
     ]
 }
 
-fn add_card_rect() -> [f32; 4] {
-    [
-        PRESETS[0] + 20.0 + 3.0 * 148.0,
-        PRESETS[1] + 58.0,
-        PRESETS[2] - 40.0 - 3.0 * 148.0,
-        92.0,
-    ]
+fn add_card_rect(layout: &Layout) -> [f32; 4] {
+    preset_card_rect(layout, 3)
 }
 
-fn add_field_rect() -> [f32; 4] {
-    let card = add_card_rect();
+fn add_field_rect(layout: &Layout) -> [f32; 4] {
+    let card = add_card_rect(layout);
     [card[0] + 12.0, card[1] + 30.0, card[2] - 24.0, 26.0]
 }
 
-fn add_button_rect() -> [f32; 4] {
-    let card = add_card_rect();
+fn add_button_rect(layout: &Layout) -> [f32; 4] {
+    let card = add_card_rect(layout);
     [card[0] + 12.0, card[1] + 62.0, card[2] - 24.0, 22.0]
 }
 
@@ -1818,36 +1850,31 @@ fn card_right_rect(card: [f32; 4]) -> [f32; 4] {
     ]
 }
 
-fn scroll_left_rect() -> [f32; 4] {
-    [
-        PRESETS[0] + PRESETS[2] - 54.0,
-        PRESETS[1] + 14.0,
-        18.0,
-        18.0,
-    ]
+fn scroll_left_rect(layout: &Layout) -> [f32; 4] {
+    let panel = layout.presets();
+    [panel[0] + panel[2] - 54.0, panel[1] + 14.0, 18.0, 18.0]
 }
 
-fn scroll_right_rect() -> [f32; 4] {
-    [
-        PRESETS[0] + PRESETS[2] - 30.0,
-        PRESETS[1] + 14.0,
-        18.0,
-        18.0,
-    ]
+fn scroll_right_rect(layout: &Layout) -> [f32; 4] {
+    let panel = layout.presets();
+    [panel[0] + panel[2] - 30.0, panel[1] + 14.0, 18.0, 18.0]
 }
 
-fn key_field_rect() -> [f32; 4] {
-    [SHORTCUT[0] + 300.0, SHORTCUT[1] + 64.0, 220.0, 28.0]
+fn key_field_rect(layout: &Layout) -> [f32; 4] {
+    let panel = layout.shortcut();
+    [panel[0] + panel[2] - 500.0, panel[1] + 64.0, 220.0, 28.0]
 }
 
-fn key_capture_rect() -> [f32; 4] {
-    [SHORTCUT[0] + 530.0, SHORTCUT[1] + 64.0, 200.0, 28.0]
+fn key_capture_rect(layout: &Layout) -> [f32; 4] {
+    let panel = layout.shortcut();
+    [panel[0] + panel[2] - 270.0, panel[1] + 64.0, 200.0, 28.0]
 }
 
-fn modifier_rect(index: usize) -> [f32; 4] {
+fn modifier_rect(layout: &Layout, index: usize) -> [f32; 4] {
     let widths = [64.0, 80.0, 48.0, 64.0, 56.0];
-    let x = SHORTCUT[0] + 300.0 + widths[..index].iter().sum::<f32>() + index as f32 * 6.0;
-    [x, SHORTCUT[1] + 128.0, widths[index], 26.0]
+    let panel = layout.shortcut();
+    let x = panel[0] + panel[2] - 500.0 + widths[..index].iter().sum::<f32>() + index as f32 * 6.0;
+    [x, panel[1] + 126.0, widths[index], 24.0]
 }
 
 fn modifier_bits(index: usize) -> Option<u32> {
@@ -1860,33 +1887,41 @@ fn modifier_bits(index: usize) -> Option<u32> {
     }
 }
 
-fn notify_toggle_rect() -> [f32; 4] {
-    [NOTIFY[0] + NOTIFY[2] - 64.0, NOTIFY[1] + 14.0, 44.0, 22.0]
+fn notify_toggle_rect(layout: &Layout) -> [f32; 4] {
+    let panel = layout.notify();
+    [panel[0] + panel[2] - 64.0, panel[1] + 14.0, 44.0, 22.0]
 }
 
-fn style_rect(index: usize) -> [f32; 4] {
+fn style_rect(layout: &Layout, index: usize) -> [f32; 4] {
+    let panel = layout.notify();
+    let duration_x = panel[0] + panel[2] - 280.0;
+    let cards_w = duration_x - 20.0 - (panel[0] + 20.0);
+    let gap = 12.0;
+    let width = (cards_w - gap * 2.0) / 3.0;
     [
-        NOTIFY[0] + 20.0 + index as f32 * 160.0,
-        NOTIFY[1] + 62.0,
-        150.0,
+        panel[0] + 20.0 + index as f32 * (width + gap),
+        panel[1] + 62.0,
+        width,
         90.0,
     ]
 }
 
-fn slider_rect() -> [f32; 4] {
-    [NOTIFY[0] + 520.0, NOTIFY[1] + 120.0, 260.0, 8.0]
+fn slider_rect(layout: &Layout) -> [f32; 4] {
+    let panel = layout.notify();
+    [panel[0] + panel[2] - 280.0, panel[1] + 110.0, 260.0, 8.0]
 }
 
-fn duration_field_rect() -> [f32; 4] {
-    [NOTIFY[0] + 520.0, NOTIFY[1] + 150.0, 100.0, 28.0]
+fn duration_field_rect(layout: &Layout) -> [f32; 4] {
+    let panel = layout.notify();
+    [panel[0] + panel[2] - 280.0, panel[1] + 136.0, 100.0, 24.0]
 }
 
-fn reset_rect() -> [f32; 4] {
-    [924.0, 742.0, 160.0, 36.0]
+fn reset_rect(layout: &Layout) -> [f32; 4] {
+    [layout.vw - MARGIN - 160.0 - GAP - 160.0, 678.0, 160.0, 36.0]
 }
 
-fn save_rect() -> [f32; 4] {
-    [1096.0, 742.0, 160.0, 36.0]
+fn save_rect(layout: &Layout) -> [f32; 4] {
+    [layout.vw - MARGIN - 160.0, 678.0, 160.0, 36.0]
 }
 
 fn panel(draw: &mut dyn DrawContext, layout: &Layout, rect: [f32; 4]) {
@@ -2228,5 +2263,97 @@ fn format_duration(milliseconds: u64) -> String {
         format!("{} seconds", milliseconds / 1000)
     } else {
         format!("{:.1} seconds", milliseconds as f64 / 1000.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_close(actual: f32, expected: f32) {
+        assert!(
+            (actual - expected).abs() < 0.001,
+            "{actual} is not close to {expected}"
+        );
+    }
+
+    #[test]
+    fn wide_layout_fills_height_and_width() {
+        let layout = Layout::new([1600.0, 720.0]);
+        assert_close(layout.scale, 1.0);
+        assert_close(layout.vw, 1600.0);
+        assert_close(layout.left_w(), 1120.0);
+        assert_close(layout.right_x(), 1160.0);
+        let panels = [
+            layout.presets(),
+            layout.shortcut(),
+            layout.notify(),
+            layout.preview(),
+            layout.cycle(),
+            layout.saved(),
+        ];
+        for rect in panels {
+            assert!(rect[0] >= MARGIN);
+            assert!(rect[0] + rect[2] <= layout.vw - MARGIN + 0.001);
+            assert!(rect[1] + rect[3] <= VH);
+        }
+    }
+
+    #[test]
+    fn base_layout_keeps_the_design_width() {
+        let layout = Layout::new([1280.0, 720.0]);
+        assert_close(layout.scale, 1.0);
+        assert_close(layout.vw, 1280.0);
+        assert_close(layout.left_w(), 800.0);
+        assert_close(layout.right_x(), 840.0);
+        assert_close(layout.oy, 0.0);
+    }
+
+    #[test]
+    fn narrow_layout_scales_to_width_and_centers() {
+        let layout = Layout::new([720.0, 720.0]);
+        assert_close(layout.scale, 720.0 / 1280.0);
+        assert_close(layout.vw, 1280.0);
+        assert_close(layout.left_w(), 800.0);
+        assert_close(layout.oy, (720.0 - 720.0 * (720.0 / 1280.0)) / 2.0);
+    }
+
+    #[test]
+    fn preset_cards_fill_the_panel() {
+        for width in [1280.0, 1600.0, 1920.0] {
+            let layout = Layout::new([width, 720.0]);
+            let panel = layout.presets();
+            let first = preset_card_rect(&layout, 0);
+            let last = preset_card_rect(&layout, 3);
+            assert_close(first[0], panel[0] + 20.0);
+            assert_close(last[0] + last[2], panel[0] + panel[2] - 20.0);
+            for slot in 1..4 {
+                let previous = preset_card_rect(&layout, slot - 1);
+                let card = preset_card_rect(&layout, slot);
+                assert!(card[0] > previous[0] + previous[2]);
+            }
+        }
+    }
+
+    #[test]
+    fn notification_cards_end_before_the_duration_block() {
+        for width in [1280.0, 1600.0, 1920.0] {
+            let layout = Layout::new([width, 720.0]);
+            let last = style_rect(&layout, 2);
+            assert!(last[0] + last[2] <= slider_rect(&layout)[0]);
+            let field = duration_field_rect(&layout);
+            let panel = layout.notify();
+            assert!(field[0] + field[2] <= panel[0] + panel[2] - 20.0 + 0.001);
+        }
+    }
+
+    #[test]
+    fn mouse_mapping_round_trips() {
+        let layout = Layout::new([1200.0, 540.0]);
+        let point = [321.0, 456.0];
+        let screen = layout.point(point[0], point[1]);
+        let back = layout.virtual_mouse(screen);
+        assert_close(back[0], point[0]);
+        assert_close(back[1], point[1]);
     }
 }

@@ -93,7 +93,12 @@ opens the screen after the factory.
 
 The UI is one `ScreenWidget` implemented in `src/screen.rs`:
 
-- Fixed 1280 by 800 virtual layout, scaled and centered in the real screen.
+- Responsive 1280 by 720 virtual layout. Wide screens scale to the height, widen the left panels and
+  pin the right column to the right edge. Narrow screens scale to the width and center vertically.
+- `DrawContext::draw_menu_background` draws the vanilla menu background over the whole screen:
+  translucent `gui/inworld_menu_background` when `ClientHost::local_player` is some, opaque
+  `gui/menu_background` otherwise. A dark tint is layered on top. The title screen itself is skipped
+  for `Screen::Mod`, so the opaque menu background replaces it.
 - Draft `State` held in a static `Mutex<Option<Arc<Mutex<State>>>>` across screen rebuilds.
 - Preset cards with reorder, remove, add, scrolling and validation.
 - Cycle key field plus a key capture button.
