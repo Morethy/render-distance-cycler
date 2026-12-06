@@ -289,6 +289,33 @@ tests, package, submit, poll, upload and release. The dispatch created the GitHu
 
 The chat and HUD notification changes are still not device-tested.
 
+### v1.5.0 release
+
+Refactors the settings editor into a centered 1000 by 600 modal. Presets are chips with a check
+mark on the active distance, always-visible remove buttons, drag reorder, scroll arrows and an add
+popover. The shortcut, notification, style and duration controls keep the 1.4.1 behavior. The footer
+shows saved, changed or invalid status and holds Reset and Save changes. The close button discards
+the draft; Save changes writes it. GitHub Actions run `47693893366` on `master` is green: check,
+clippy (`-D warnings`), 26 tests, package, submit, poll, upload and release. The dispatch created the
+GitHub release, so the `v1.5.0` tag is lightweight and points at `0bcb16f`.
+
+- Version: `1.5.0`
+- Build: `7a34d592d5da792abe8a003eaab564f2711a83fb`
+- ABI: `arm64-v8a`
+- State: `done`
+- CI job: `a6148ba1583597f4aae3efe251bf9947.arm64-v8a`
+- Package: `render-distance-cycler-1.5.0.smod`, 21457 bytes, SHA-256
+  `a6148ba1583597f4aae3efe251bf9947cf9cafac95f0198c3094e387d00e7813`
+- Library: `librender_distance_cycler.so`, 339368 bytes, SHA-256
+  `ea942f70985b9ce58392810bc938afd99dbeade5ba227a96d4ba8d7d98e3ca7e`
+- Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.5.0 1.99.1
+  42b30409d6fc130c7e6ae36b2f71ff45036e939086657213da03027369683b90 none unwind`
+- Release: `https://github.com/Morethy/render-distance-cycler/releases/tag/v1.5.0`
+- Asset copied to `/sdcard/Download/render-distance-cycler-1.5.0.smod`; its hash matches the release.
+
+The modal layout and interactions have no device render or screenshot. The concept image was deleted
+before the release, so the layout tests, not a visual comparison, are the only UI proof.
+
 ## Earlier cleanup build
 
 This build is historical and is not in the current tree. The working tree after `v1.2.0` removed
@@ -320,6 +347,7 @@ release asset is still the `v1.2.0` build that contains the broken UI.
 - 1.3.2 adds the Options-screen Config button after 1.3.1 shipped without a visible Android entry.
 - 1.4.0 adds the vanilla menu background and the responsive 1280 by 720 layout.
 - 1.4.1 sends Chat through the chat feed and moves HUD to a dark panel above the hotbar.
+- 1.5.0 refactors the settings screen into a centered modal with draggable preset chips.
 
 ## Assumptions and risks
 
@@ -328,7 +356,8 @@ release asset is still the `v1.2.0` build that contains the broken UI.
   Save changes route have no runtime test. The 1.3.2 Config button is mounted on every Options
   sub-page, not only Mods, because `ScreenView` carries no page number. The 1.4.0 background and
   responsive layout have no device render or screenshot. The 1.4.1 chat and HUD notification
-  changes also have no device run.
+  changes also have no device run. The 1.5.0 modal, chip drag, popover and close/discard route have
+  no device run or screenshot.
 - The mod crate's statics are one instance shared by all hooks. The built library is one
   `render_distance_cycler` crate, structurally supporting this; only a device run can confirm the
   runtime behavior.
