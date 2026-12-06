@@ -10,12 +10,22 @@ use mod_api::{
     RegistrationContext, RenderGuiPostEvent, ScreenInitPostEvent, ScreenRenderBackgroundEvent,
     ScreenRenderForegroundEvent,
 };
-use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
 const DEBOUNCE_MS: u64 = 250;
 pub(crate) const MOD_ID: &str = "render_distance_cycler";
+
+static CONFIG_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+pub fn request_config() {
+    CONFIG_REQUESTED.store(true, Ordering::Relaxed);
+}
+
+pub fn take_config_request() -> bool {
+    CONFIG_REQUESTED.swap(false, Ordering::Relaxed)
+}
 
 pub(crate) static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
 static PENDING: Mutex<Option<i32>> = Mutex::new(None);
