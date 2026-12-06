@@ -803,7 +803,7 @@ fn draw_presets(
         small_button(
             draw,
             layout,
-            scroll_left_rect(&layout),
+            scroll_left_rect(layout),
             "<",
             mouse,
             state.preset_scroll > 0,
@@ -811,7 +811,7 @@ fn draw_presets(
         small_button(
             draw,
             layout,
-            scroll_right_rect(&layout),
+            scroll_right_rect(layout),
             ">",
             mouse,
             state.preset_scroll < state.presets.len().saturating_sub(3),
@@ -820,7 +820,7 @@ fn draw_presets(
 
     if state.presets.is_empty() {
         for slot in 0..2 {
-            let card = preset_card_rect(&layout, slot);
+            let card = preset_card_rect(layout, slot);
             draw.fill(layout.rect(card), CARD);
             border(draw, layout, card, BORDER);
             text_center(
@@ -941,7 +941,7 @@ fn draw_preset_card(
     slot: usize,
     mouse: [f32; 2],
 ) {
-    let card = preset_card_rect(&layout, slot);
+    let card = preset_card_rect(layout, slot);
     let value = state.presets[index];
     let invalid = !(MIN_RENDER_DISTANCE..=MAX_RENDER_DISTANCE).contains(&value);
     let active = value == state.live_distance;
@@ -1009,7 +1009,7 @@ fn draw_add_card(
     mouse: [f32; 2],
     millis: u64,
 ) {
-    let card = add_card_rect(&layout);
+    let card = add_card_rect(layout);
     draw.fill(layout.rect(card), CARD);
     border(draw, layout, card, BORDER);
     text(
@@ -1025,7 +1025,7 @@ fn draw_add_card(
         draw,
         layout,
         FieldSpec {
-            rect: add_field_rect(&layout),
+            rect: add_field_rect(layout),
             value: &state.add_text,
             placeholder: "2 to 128",
             focused: state.focus == Focus::Add,
@@ -1036,11 +1036,11 @@ fn draw_add_card(
     button(
         draw,
         layout,
-        add_button_rect(&layout),
+        add_button_rect(layout),
         "Add to end",
         true,
         true,
-        inside(add_button_rect(&layout), mouse),
+        inside(add_button_rect(layout), mouse),
     );
 }
 
@@ -1147,7 +1147,7 @@ fn draw_shortcut(
         draw,
         layout,
         FieldSpec {
-            rect: key_field_rect(&layout),
+            rect: key_field_rect(layout),
             value: &state.key_text,
             placeholder: "",
             focused: state.focus == Focus::Key,
@@ -1158,7 +1158,7 @@ fn draw_shortcut(
     button(
         draw,
         layout,
-        key_capture_rect(&layout),
+        key_capture_rect(layout),
         if state.capture_key {
             "Press any key..."
         } else {
@@ -1166,7 +1166,7 @@ fn draw_shortcut(
         },
         false,
         true,
-        inside(key_capture_rect(&layout), mouse),
+        inside(key_capture_rect(layout), mouse),
     );
     text(
         draw,
@@ -1191,7 +1191,7 @@ fn draw_shortcut(
         .into_iter()
         .enumerate()
     {
-        let rect = modifier_rect(&layout, index);
+        let rect = modifier_rect(layout, index);
         let selected = state.reverse_modifier == modifier_bits(index);
         let hover = inside(rect, mouse);
         let fill = if selected {
@@ -1259,7 +1259,7 @@ fn draw_notification(
         draw,
         layout,
         "Show a message when the preset changes",
-        notify_toggle_rect(&layout)[0] - 10.0,
+        notify_toggle_rect(layout)[0] - 10.0,
         py + 20.0,
         0.75,
         MUTED,
@@ -1267,7 +1267,7 @@ fn draw_notification(
     toggle(
         draw,
         layout,
-        notify_toggle_rect(&layout),
+        notify_toggle_rect(layout),
         state.notify,
         mouse,
     );
@@ -1290,7 +1290,7 @@ fn draw_notification(
     let descriptions = ["Top right corner", "Above the hotbar", "In the chat window"];
     for index in 0..3 {
         let style = [NotifyStyle::Toast, NotifyStyle::Hud, NotifyStyle::Chat][index];
-        let rect = style_rect(&layout, index);
+        let rect = style_rect(layout, index);
         let selected = state.notify_style == style;
         let enabled = state.notify;
         let hover = enabled && inside(rect, mouse);
@@ -1409,7 +1409,7 @@ fn draw_duration(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mil
         label_color,
     );
 
-    let track = slider_rect(&layout);
+    let track = slider_rect(layout);
     draw.fill(
         layout.rect(track),
         if enabled { BORDER_LIGHT } else { BORDER },
@@ -1427,7 +1427,7 @@ fn draw_duration(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mil
         text(draw, layout, label, label_x, track[1] + 18.0, 0.65, MUTED);
     }
 
-    let field_rect = duration_field_rect(&layout);
+    let field_rect = duration_field_rect(layout);
     field(
         draw,
         layout,
@@ -1789,20 +1789,20 @@ fn draw_footer(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mouse
     button(
         draw,
         layout,
-        reset_rect(&layout),
+        reset_rect(layout),
         "Reset to defaults",
         false,
         true,
-        inside(reset_rect(&layout), mouse),
+        inside(reset_rect(layout), mouse),
     );
     button(
         draw,
         layout,
-        save_rect(&layout),
+        save_rect(layout),
         "Save changes",
         true,
         state.valid(),
-        inside(save_rect(&layout), mouse),
+        inside(save_rect(layout), mouse),
     );
 }
 
