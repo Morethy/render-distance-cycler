@@ -264,6 +264,31 @@ The dispatch created the GitHub release, so the `v1.4.0` tag is lightweight and 
 The background split, window fill, left panel widening and right column pinning are still not
 device-tested.
 
+### v1.4.1 release
+
+Fixes the notification styles after device feedback. Chat adds the change through
+`ClientHost::chat_line` from `input_key`, so the line appears in the chat feed and history. HUD now
+draws a dark panel near the bottom center above the hotbar, with the timer bar, instead of bare rows
+at the top. GitHub Actions run `47679539538` on `master` is green: check, clippy (`-D warnings`), 24
+tests, package, submit, poll, upload and release. The dispatch created the GitHub release, so the
+`v1.4.1` tag is lightweight and points at `2c07b32`.
+
+- Version: `1.4.1`
+- Build: `7a34d592d5da792abe8a003eaab564f2711a83fb`
+- ABI: `arm64-v8a`
+- State: `done`
+- CI job: `c38f02a88768b56b490d6458905af667.arm64-v8a`
+- Package: `render-distance-cycler-1.4.1.smod`, 21582 bytes, SHA-256
+  `c38f02a88768b56b490d6458905af6676af7968c1865e03b61025a519a107a1e`
+- Library: `librender_distance_cycler.so`, 350528 bytes, SHA-256
+  `95855164c978bf08260d2ff2b9bfed982b7b795cf7228af316480c4d43bdb759`
+- Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.4.1 1.99.1
+  aa30c59fc7ade9361277d62e26097e62a4ebc5c11b13209add272ba8f591fa40 none unwind`
+- Release: `https://github.com/Morethy/render-distance-cycler/releases/tag/v1.4.1`
+- Asset copied to `/sdcard/Download/render-distance-cycler-1.4.1.smod`; its hash matches the release.
+
+The chat and HUD notification changes are still not device-tested.
+
 ## Earlier cleanup build
 
 This build is historical and is not in the current tree. The working tree after `v1.2.0` removed
@@ -294,6 +319,7 @@ release asset is still the `v1.2.0` build that contains the broken UI.
 - 1.3.1 fixes the save path and clippy errors, then releases the settings screen.
 - 1.3.2 adds the Options-screen Config button after 1.3.1 shipped without a visible Android entry.
 - 1.4.0 adds the vanilla menu background and the responsive 1280 by 720 layout.
+- 1.4.1 sends Chat through the chat feed and moves HUD to a dark panel above the hotbar.
 
 ## Assumptions and risks
 
@@ -301,7 +327,8 @@ release asset is still the `v1.2.0` build that contains the broken UI.
   builds against the pinned game. The 1.3.1 settings screen, hit targets, narration, key capture and
   Save changes route have no runtime test. The 1.3.2 Config button is mounted on every Options
   sub-page, not only Mods, because `ScreenView` carries no page number. The 1.4.0 background and
-  responsive layout have no device render or screenshot.
+  responsive layout have no device render or screenshot. The 1.4.1 chat and HUD notification
+  changes also have no device run.
 - The mod crate's statics are one instance shared by all hooks. The built library is one
   `render_distance_cycler` crate, structurally supporting this; only a device run can confirm the
   runtime behavior.
