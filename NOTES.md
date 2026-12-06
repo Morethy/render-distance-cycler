@@ -235,6 +235,32 @@ The `Config` button is mounted on the Options screen, so it shows on every Optio
 mounted while navigating to Mods. This avoids a native mixin. The screen itself is still not
 device-tested.
 
+### v1.4.0 release
+
+Commit `20f2f5b` draws the vanilla menu background behind the settings screen and replaces the fixed
+layout with the responsive 1280 by 720 canvas. CI run `47669967732` passed Check and failed Lint on 21
+`needless_borrow` errors where the draw helpers passed `&layout` inside functions that already
+borrowed the layout. Commit `bf8a53a` removes those borrows. GitHub Actions run `47670539189` on
+`master` is green: check, clippy (`-D warnings`), 24 tests, package, submit, poll, upload and release.
+The dispatch created the GitHub release, so the `v1.4.0` tag is lightweight and points at `bf8a53a`.
+
+- Version: `1.4.0`
+- Build: `7a34d592d5da792abe8a003eaab564f2711a83fb`
+- ABI: `arm64-v8a`
+- State: `done`
+- CI job: `19c3e360c031ce3189ff02d3e1928ef5.arm64-v8a`
+- Package: `render-distance-cycler-1.4.0.smod`, 21414 bytes, SHA-256
+  `19c3e360c031ce3189ff02d3e1928ef5e155a2ef6af60d4a64005c2de9786299`
+- Library: `librender_distance_cycler.so`, 348864 bytes, SHA-256
+  `7233135407e1d227ad365ed151046a2a56ad3d95f45d8198bb6ba2beb1df14fd`
+- Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.4.0 1.99.1
+  6c0907529c1cba1ad0ea1b049db9694ae9f33f282876d2ab009744207c4122c8 none unwind`
+- Release: `https://github.com/Morethy/render-distance-cycler/releases/tag/v1.4.0`
+- Asset copied to `/sdcard/Download/render-distance-cycler-1.4.0.smod`; its hash matches the release.
+
+The background split, window fill, left panel widening and right column pinning are still not
+device-tested.
+
 ## Earlier cleanup build
 
 This build is historical and is not in the current tree. The working tree after `v1.2.0` removed
@@ -264,13 +290,15 @@ release asset is still the `v1.2.0` build that contains the broken UI.
 - 1.3.0 added the full-screen settings screen but failed CI Check.
 - 1.3.1 fixes the save path and clippy errors, then releases the settings screen.
 - 1.3.2 adds the Options-screen Config button after 1.3.1 shipped without a visible Android entry.
+- 1.4.0 adds the vanilla menu background and the responsive 1280 by 720 layout.
 
 ## Assumptions and risks
 
 - Runtime behavior on a device is not tested. The compile service only proves that the package
   builds against the pinned game. The 1.3.1 settings screen, hit targets, narration, key capture and
   Save changes route have no runtime test. The 1.3.2 Config button is mounted on every Options
-  sub-page, not only Mods, because `ScreenView` carries no page number.
+  sub-page, not only Mods, because `ScreenView` carries no page number. The 1.4.0 background and
+  responsive layout have no device render or screenshot.
 - The mod crate's statics are one instance shared by all hooks. The built library is one
   `render_distance_cycler` crate, structurally supporting this; only a device run can confirm the
   runtime behavior.
