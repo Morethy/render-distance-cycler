@@ -93,28 +93,32 @@ opens the screen after the factory.
 
 The UI is one `ScreenWidget` implemented in `src/screen.rs`:
 
-- Centered 1000 by 600 modal in a 1280 by 720 virtual canvas. The canvas scales to fit the window and
+- Centered 920 by 655 modal in a 1280 by 720 virtual canvas. The canvas scales to fit the window and
   stays centered on wide and narrow screens.
 - `ClientHost::apply_screen_blur` blurs the game behind the modal, then a translucent dark scrim is
   drawn on top. The old `draw_menu_background` path is gone.
 - Draft `State` held in a static `Mutex<Option<Arc<Mutex<State>>>>` across screen rebuilds.
 - Five preset chips per page with drag reorder and an insertion marker, a remove button on each
   chip, scroll arrows, mouse wheel scrolling, an add popover anchored under `+`, and validation.
-  The active distance uses a soft fill and check mark.
+  Chips use the concept's dark surface and border, with no separate active mark.
 - Click the cycle key field to capture a non-modifier key. The reverse modifier is a five-way
   segmented control: Shift, Control, Alt, Super, None.
 - Notification toggle, Toast/HUD/Chat segmented style, duration slider and millisecond field.
-- Footer with saved, changed, and invalid status, plus Reset to defaults and Save changes.
-- Save changes validates and writes the config. The close button discards the draft. Escape clears
-  focus, then closes the window when no field has focus. Fields set `captures_input` so game keys do
-  not fire while editing.
+- No footer. Valid edits save automatically. Invalid values stay in the editor and are not written
+  until fixed. A failed write is shown in red at the bottom of the window.
+- The close button closes the window. Escape clears focus, then closes the window when no field has
+  focus. Fields set `captures_input` so game keys do not fire while editing.
 - Tab moves from the cycle key field to the duration field when notifications are on. Expanded hit
   rectangles cover small controls. Widget narration summarizes the draft for accessibility.
+- The 1.5.0 footer, Reset and Save changes controls are gone. The current layout follows the dark
+  concept: 31 unit padding, 70 unit header, right-aligned chip and control groups, a one-unit header
+  rule, section dividers, and a three-unit window border.
 
 `ButtonState.label` became `ButtonState.message` in this Starling build. The current screen draws its
 own controls and does not use native buttons.
 
-Settings are read from `render-distance-cycler.txt` at startup and written by Save changes.
+Settings are read from `render-distance-cycler.txt` at startup and written automatically after each
+valid edit.
 
 ## Notifications and drawing
 

@@ -17,22 +17,22 @@ Options. It opens a centered settings window for presets, the shortcut, and noti
 
 ## Install
 
-1. Download `render-distance-cycler-1.5.0.smod` from the releases page.
+1. Download `render-distance-cycler-1.6.0.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
 4. Open Options, then the Mods page, and press Config to edit the settings in game.
 
 ## Config screen
 
-The editor is a centered 1000 by 600 window in a 1280 by 720 virtual canvas. It scales to fit the
-window and stays centered on wide and narrow screens. The game behind it is blurred and dimmed.
+The editor is a dark centered 920 by 655 window in a 1280 by 720 virtual canvas. It scales to fit
+the window and stays centered on wide and narrow screens. The game behind it is blurred and dimmed.
 
 ### Presets
 
 Each chip shows one preset. Drag a chip to reorder it; the insertion marker shows where it will land.
 Each chip has a remove button in its top-right corner. Up to five chips are visible at once. Use the
-scroll arrows or the mouse wheel over the row to reach the rest. The chip matching the current render
-distance is highlighted with a soft green fill and a check mark.
+scroll arrows or the mouse wheel over the row to reach the rest. The chips use the dark surface and
+border shown in the concept, with no separate active mark.
 
 Click `+`, type a value, then press Enter or Add. Values must be whole numbers from 2 to 128.
 Presets must be distinct and there must be at least two.
@@ -53,9 +53,9 @@ and its history. The style and duration controls are disabled while notification
 
 ### Saving
 
-Use Reset to restore the shipped defaults in the draft. Use Save changes to validate and write the
-file. The close button closes the window without saving. Escape clears focus, then closes the window
-when no field has focus. The footer shows whether the draft is saved, changed, or invalid.
+Valid changes save automatically. There is no Save or Reset button. Invalid values stay in the editor
+and are not written until they are fixed. The close button closes the window, and Escape clears focus
+before closing when no field has focus. A failed write is shown in red at the bottom of the window.
 
 Tab moves from the cycle key field to the duration field when notifications are on.
 

@@ -11,7 +11,7 @@ permissions:
 
 env:
   STARLING_COMMIT: 7a34d592d5da792abe8a003eaab564f2711a83fb
-  MOD_VERSION: 1.5.0
+  MOD_VERSION: 1.6.0
   ABI: arm64-v8a
   ENDPOINT: https://starling-compile.starling-client.workers.dev
 
