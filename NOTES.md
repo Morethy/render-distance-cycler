@@ -39,17 +39,20 @@ new API instead of mixins.
 
 ## Lifecycle hooks
 
+- `register`: registers the config screen factory through
+  `Registrar::register_config_screen(Arc::new(|_host| true))`. The factory only returns `true`; the
+  game opens the screen after the factory returns.
 - `client_setup`: fires once per process with a `ClientSetupContext`; `config_dir()` names the
   shared `config/` folder. Loads the config file.
 - `input_key`: after a window key event, including repeats and consumed shortcuts. It does not
   swallow the event. `InputKeyEvent` exposes `key`, `layout_key`, `raw_code`, `action` and
   `modifiers`.
 - `render_gui_post`: after the in-world HUD layer. `event.draw` is a `DrawContext`.
-- `register`: startup registration. Registers the config screen factory with
-  `Registrar::register_config_screen`.
-- `screen_init_post`: mounts the editor widgets when `event.screen.mod_screen == Some(MOD_ID)`.
-- `screen_render_background` / `screen_render_foreground`: draw the editor's dim, panel, labels and
-  error around the mounted widgets.
+- `screen_init_post`: after the mod screen is created. `event.screen` is a `ScreenView` and
+  `event.widgets` is a `ScreenWidgets`. Mounts the settings widget when
+  `screen.mod_screen == Some(MOD_ID)`.
+- `screen_closing`: before the screen closes. Drops the cached draft state when the mod screen is
+  closing.
 
 The generated trait takes event structs even though the vocab declarations show flat arguments.
 This was verified in the 1.0.1 build.
@@ -77,24 +80,32 @@ The game clamps to `2..=128` when extended render overrides are active, otherwis
 Starling's extended cap. The value is persisted by the API, unlike the old mixin path, which only
 called `apply_settings`.
 
-## Config screen
+## Config UI
 
-`Registrar::register_config_screen` marks the mod as having its own screen. The Mods page builds each
-row with `own_screen: mod_api::__private::has_config_screen(&row.id)`
-(`game/native_hooks/mod_client.rs`). The Config action then emits `Event::ModConfigScreen(i)`, and
-the game calls `create_config_screen` and `mod_screen_open_child` itself
-(`game/interface/options.rs`). No game-crate mixin is needed for the button or the screen
-transition.
+1.3.0 registers a full-screen settings screen through `Registrar::register_config_screen`. The Mods
+page enables Config from `own_screen = has_config_screen(id)`, and opens the screen through
+`Event::ModConfigScreen` / `mod_screen_open_child`. The factory must return `true` and must not call
+`screen::open` or `mod_screen_open` itself, because the engine opens the screen after the factory.
 
-The old 1.1.0 Android workaround is removed. That workaround added a Config button on
-`Page::NativeGame` with a `HEAD` on `Game::render` and filtered `NativeGameAct::BuildServer` in
-`options_mouse`. The new Mods page gives the mod's own screen a Config button directly, so the
-mixins, `CONFIG_REQUESTED`, `request_config`, `take_config_request` and the pending-distance state
-are gone.
+The UI is one `ScreenWidget` implemented in `src/screen.rs`:
 
-The editor mounts six fields and Save/Cancel in `screen_init_post`, validates with the same rules as
-the file parser, writes the file, updates `CONFIG`, and closes. `ButtonState.label` was renamed to
-`ButtonState.message` in this build; the old field name no longer compiles.
+- Fixed 1280 by 800 virtual layout, scaled and centered in the real screen.
+- Draft `State` held in a static `Mutex<Option<Arc<Mutex<State>>>>` across screen rebuilds.
+- Preset cards with reorder, remove, add, scrolling and validation.
+- Cycle key field plus a key capture button.
+- Reverse modifier chips.
+- Notification toggle, Toast/HUD/Chat style cards, duration field and slider.
+- Live notification preview, cycle order, saved values and dirty status.
+- Save changes validates and writes the config; Reset to defaults restores the draft defaults.
+- Tab cycles the add, key and duration fields. Escape clears focus, or closes the screen when no
+  field has focus. Text fields set `captures_input` so game keys do not fire while editing.
+- Expanded hit rectangles cover small controls. Widget narration summarizes the draft for
+  accessibility.
+
+`ButtonState.label` became `ButtonState.message` in this Starling build. The current screen draws its
+own controls and does not use native buttons.
+
+Settings are read from `render-distance-cycler.txt` at startup and written by Save changes.
 
 ## Notifications and drawing
 
@@ -110,7 +121,8 @@ The timer uses `std::time::Instant`.
 
 `Host::config_dir()` is the game's shared `config/` folder beside `options.txt`. The mod writes
 `render-distance-cycler.txt` there on first launch. Parsing is a small hand written `key = value`
-reader with `#` comments. The in-game editor is the Mods page's Config screen.
+reader with `#` comments. The in-game screen is the supported editor; the file remains a plain text
+fallback and is read at startup.
 
 ## Toolchain and the build
 
@@ -146,9 +158,47 @@ The preflight direct submission used job `8f9422114937abbac711c5505a4bd322.arm64
 hash differs from CI because the Python zip wrote different metadata; the library hash is identical,
 so the compiled mod is the same.
 
-The library is ELF64 AArch64 DYN. Its symbols include `register`, `client_setup`, `input_key`,
-`render_gui_post`, `screen_init_post`, `screen_render_background`, `screen_render_foreground` and
-`report_applied`. There is no patched `Game::tick`, which is expected after removing the mixins.
+The release library is ELF64 AArch64 DYN. Its symbols include `register`, `client_setup`,
+`input_key`, `render_gui_post`, the three screen hooks and `report_applied`, because tag `v1.2.0` still
+contained the config screen. There is no patched `Game::tick`, which is expected after removing the
+mixins. The post-release cleanup removes the screen registration and hooks; it is not part of the
+`v1.2.0` release.
+
+## 1.3.0 build outcome
+
+The working tree re-adds the settings screen and is versioned `1.3.0`. Direct compile-service
+preflight:
+
+- Version: `1.3.0`
+- Build: `7a34d592d5da792abe8a003eaab564f2711a83fb`
+- ABI: `arm64-v8a`
+- State: `done`
+- Job: `0fd517017204e25047cbca9773287cd3.arm64-v8a`
+- Package: `render-distance-cycler-1.3.0.smod`, 20423 bytes, SHA-256
+  `0fd517017204e25047cbca9773287cd3c1e9a2abf3dc2fff29bb87e2eea5c9bc`
+- Library: `librender_distance_cycler.so`, 337808 bytes, SHA-256
+  `372bdc1d662b01830e8ec1f28db0ddaf30d887703223a7c188d7f4b7fe86ee06`
+- Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.3.0 1.99.1
+  d75e9f19977187d9ede6e713ff84e296c2543850e7d9ab52e4c1e148ba946a02 none unwind`
+
+This proves compilation only. The screen, key capture, save path and drawing are not device-tested.
+
+## Earlier cleanup build
+
+This build is historical and is not in the current tree. The working tree after `v1.2.0` removed
+`src/screen.rs`, `mod screen`, `MOD_ID`, `register` and the screen hooks. A direct submit of that tree
+succeeded, but it was not committed, tagged or released. 1.3.0 re-adds the screen.
+
+- Source package: 8192 bytes, SHA-256 `aed001d9ec5e99da209ff88cc57111b6d0625d845e00b6f0d02f1a666d3952ce`
+- Job: `aed001d9ec5e99da209ff88cc57111b6.arm64-v8a`
+- State: `done`
+- Library: `librender_distance_cycler.so`, 172552 bytes, SHA-256
+  `abb24bf2c1239f291e2fac275252da818051a5c48d9bbb4a584faba5752ed690`
+- Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.2.0 1.99.1
+  f28273a620c9972758de87a2253d4ac912531d9cbd05de912f690bc5d2ca902a none unwind`
+
+The library shrinks from 235720 to 172552 bytes, consistent with removing the editor code. The
+release asset is still the `v1.2.0` build that contains the broken UI.
 
 ## Historical outcomes
 
@@ -159,11 +209,13 @@ The library is ELF64 AArch64 DYN. Its symbols include `register`, `client_setup`
 - 1.1.0: Android Config button through `Game::render` and `options_mouse` mixins, package 12285
   bytes, library 2702160 bytes. Runtime was never device-tested.
 - 1.2.0 removes every mixin and uses `apply_vanilla_video_options`.
+- 1.3.0 adds the full-screen settings screen and keeps the no-mixin build.
 
 ## Assumptions and risks
 
 - Runtime behavior on a device is not tested. The compile service only proves that the package
-  builds against the pinned game.
+  builds against the pinned game. The 1.3.0 settings screen, hit targets, narration, key capture and
+  Save changes route have no runtime test.
 - The mod crate's statics are one instance shared by all hooks. The built library is one
   `render_distance_cycler` crate, structurally supporting this; only a device run can confirm the
   runtime behavior.

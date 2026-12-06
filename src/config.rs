@@ -13,7 +13,7 @@ pub enum NotifyStyle {
     Chat,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     pub presets: Vec<i32>,
     pub key: String,
@@ -65,7 +65,8 @@ impl Config {
     }
 
     pub fn from_fields(fields: ConfigFields<'_>) -> Result<Self, String> {
-        let presets = strict_presets(fields.presets).map_err(|reason| format!("presets: {reason}"))?;
+        let presets =
+            strict_presets(fields.presets).map_err(|reason| format!("presets: {reason}"))?;
         let key = strict_key(fields.key).map_err(|reason| format!("key: {reason}"))?;
         let reverse_modifier = strict_modifier(fields.reverse_modifier)
             .map_err(|reason| format!("reverse_modifier: {reason}"))?;
@@ -177,18 +178,29 @@ fn strict_presets(value: &str) -> Result<Vec<i32>, &'static str> {
             continue;
         }
         match part.parse::<i32>() {
-            Ok(n) if (MIN_RENDER_DISTANCE..=MAX_RENDER_DISTANCE).contains(&n) => presets.push(n),
-            _ => return Err("each entry must be a whole number from 2 to 128"),
+            Ok(n) => presets.push(n),
+            Err(_) => return Err("each entry must be a whole number from 2 to 128"),
         }
     }
+    validate_presets(&presets)?;
+    Ok(presets)
+}
+
+pub(crate) fn validate_presets(presets: &[i32]) -> Result<(), &'static str> {
     if presets.len() < 2 {
         return Err("at least two entries are needed");
+    }
+    if presets
+        .iter()
+        .any(|preset| !(MIN_RENDER_DISTANCE..=MAX_RENDER_DISTANCE).contains(preset))
+    {
+        return Err("each entry must be a whole number from 2 to 128");
     }
     let mut seen = std::collections::BTreeSet::new();
     if presets.iter().any(|preset| !seen.insert(*preset)) {
         return Err("entries must be distinct");
     }
-    Ok(presets)
+    Ok(())
 }
 
 fn parse_presets(value: &str) -> Vec<i32> {
@@ -198,7 +210,7 @@ fn parse_presets(value: &str) -> Vec<i32> {
     })
 }
 
-fn strict_key(value: &str) -> Result<String, &'static str> {
+pub(crate) fn strict_key(value: &str) -> Result<String, &'static str> {
     let value = value.trim().trim_matches('"').trim();
     if value.is_empty() {
         return Err("empty");
@@ -266,7 +278,7 @@ fn parse_style(value: &str) -> NotifyStyle {
     }
 }
 
-fn strict_duration(value: &str) -> Result<u64, &'static str> {
+pub(crate) fn strict_duration(value: &str) -> Result<u64, &'static str> {
     match value.trim().parse::<u64>() {
         Ok(n) if n > 0 => Ok(n),
         _ => Err("not a positive number"),
@@ -314,7 +326,10 @@ mod tests {
 
     #[test]
     fn an_empty_modifier_disables_reverse() {
-        assert_eq!(Config::parse("reverse_modifier = \"\"").reverse_modifier, None);
+        assert_eq!(
+            Config::parse("reverse_modifier = \"\"").reverse_modifier,
+            None
+        );
     }
 
     #[test]

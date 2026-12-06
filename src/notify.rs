@@ -65,7 +65,10 @@ fn toast(draw: &mut dyn DrawContext, notice: &Notice, alpha: f32, elapsed_ms: u6
     let fraction = 1.0 - (elapsed_ms as f32 / notice.duration_ms as f32).clamp(0.0, 1.0);
     let bar_width = BAR_MAX_W * fraction;
     if bar_width > 0.0 {
-        draw.fill([x + TEXT_X, y + BAR_Y, bar_width, 1.0], shade(ACCENT, alpha));
+        draw.fill(
+            [x + TEXT_X, y + BAR_Y, bar_width, 1.0],
+            shade(ACCENT, alpha),
+        );
     }
 }
 

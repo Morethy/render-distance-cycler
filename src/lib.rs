@@ -4,17 +4,17 @@ mod notify;
 mod screen;
 
 use crate::config::{
-    Config, NotifyStyle, DEFAULT_DURATION_MS, DEFAULT_PRESETS, MAX_RENDER_DISTANCE,
-    MIN_RENDER_DISTANCE,
+    Config, DEFAULT_DURATION_MS, DEFAULT_PRESETS, MAX_RENDER_DISTANCE, MIN_RENDER_DISTANCE,
+    NotifyStyle,
 };
 use crate::notify::Notice;
 use mod_api::{
     ClientHost, ClientSetupContext, ClientSetupEvent, Hooks, InputKeyEvent, KeyAction, Registrar,
-    RegistrationContext, RenderGuiPostEvent, ScreenInitPostEvent, ScreenRenderBackgroundEvent,
-    ScreenRenderForegroundEvent, VanillaVideoOptionsChange,
+    RegistrationContext, RenderGuiPostEvent, ScreenClosingEvent, ScreenInitPostEvent,
+    VanillaVideoOptionsChange,
 };
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 const DEBOUNCE_MS: u64 = 250;
@@ -31,11 +31,7 @@ struct RenderDistanceCycler;
 #[mod_api::sunrise_mod]
 impl Hooks for RenderDistanceCycler {
     fn register(&self, registrar: &mut dyn Registrar, _context: &RegistrationContext) {
-        let factory = std::sync::Arc::new(|host: &dyn ClientHost| {
-            screen::open(host);
-            true
-        });
-        if let Err(error) = registrar.register_config_screen(factory) {
+        if let Err(error) = registrar.register_config_screen(Arc::new(|_: &dyn ClientHost| true)) {
             eprintln!("[render_distance_cycler] cannot register the config screen: {error}");
         }
     }
@@ -98,24 +94,12 @@ impl Hooks for RenderDistanceCycler {
         }
     }
 
-    fn screen_init_post(&self, _host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
-        screen::init(event.screen, event.widgets);
+    fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        screen::init(host, event.screen, event.widgets);
     }
 
-    fn screen_render_background(
-        &self,
-        _host: &dyn ClientHost,
-        event: &mut ScreenRenderBackgroundEvent<'_>,
-    ) {
-        screen::background(event.draw, event.screen);
-    }
-
-    fn screen_render_foreground(
-        &self,
-        _host: &dyn ClientHost,
-        event: &mut ScreenRenderForegroundEvent<'_>,
-    ) {
-        screen::foreground(event.draw, event.screen);
+    fn screen_closing(&self, _host: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
+        screen::closing(event.screen);
     }
 }
 
