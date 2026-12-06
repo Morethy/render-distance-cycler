@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 env:
-  STARLING_COMMIT: 6b88e52b2be956e32007f632923a1cdabd07679b
-  MOD_VERSION: 1.1.0
+  STARLING_COMMIT: 7a34d592d5da792abe8a003eaab564f2711a83fb
+  MOD_VERSION: 1.2.0
   ABI: arm64-v8a
   ENDPOINT: https://starling-compile.starling-client.workers.dev
 
@@ -122,7 +122,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', env.MOD_VERSION) }}
         run: |
-          echo "Published by the build workflow for Starling preview 7." > notes.txt
+          echo "Published by the build workflow for Starling preview 2026.12.05." > notes.txt
           file="render-distance-cycler-$MOD_VERSION.smod"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$file" --clobber --repo "$GITHUB_REPOSITORY"

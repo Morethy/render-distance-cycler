@@ -3,32 +3,24 @@ mod cycle;
 mod notify;
 mod screen;
 
-use crate::config::{Config, NotifyStyle, DEFAULT_DURATION_MS, DEFAULT_PRESETS};
+use crate::config::{
+    Config, NotifyStyle, DEFAULT_DURATION_MS, DEFAULT_PRESETS, MAX_RENDER_DISTANCE,
+    MIN_RENDER_DISTANCE,
+};
 use crate::notify::Notice;
 use mod_api::{
     ClientHost, ClientSetupContext, ClientSetupEvent, Hooks, InputKeyEvent, KeyAction, Registrar,
     RegistrationContext, RenderGuiPostEvent, ScreenInitPostEvent, ScreenRenderBackgroundEvent,
-    ScreenRenderForegroundEvent,
+    ScreenRenderForegroundEvent, VanillaVideoOptionsChange,
 };
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
 const DEBOUNCE_MS: u64 = 250;
 pub(crate) const MOD_ID: &str = "render_distance_cycler";
 
-static CONFIG_REQUESTED: AtomicBool = AtomicBool::new(false);
-
-pub fn request_config() {
-    CONFIG_REQUESTED.store(true, Ordering::Relaxed);
-}
-
-pub fn take_config_request() -> bool {
-    CONFIG_REQUESTED.swap(false, Ordering::Relaxed)
-}
-
 pub(crate) static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
-static PENDING: Mutex<Option<i32>> = Mutex::new(None);
 static PREVIOUS: AtomicI32 = AtomicI32::new(0);
 static LAST_PRESS_MS: AtomicU64 = AtomicU64::new(0);
 static NOTICE: Mutex<Option<Notice>> = Mutex::new(None);
@@ -79,9 +71,11 @@ impl Hooks for RenderDistanceCycler {
         }
         LAST_PRESS_MS.store(now, Ordering::Relaxed);
         PREVIOUS.store(current, Ordering::Relaxed);
-        if let Ok(mut slot) = PENDING.lock() {
-            *slot = Some(target);
-        }
+        let applied = target.clamp(MIN_RENDER_DISTANCE, MAX_RENDER_DISTANCE);
+        let mut change = VanillaVideoOptionsChange::default();
+        change.render_distance = Some(applied as u8);
+        host.apply_vanilla_video_options(&change);
+        report_applied(applied);
     }
 
     fn render_gui_post(&self, _host: &dyn ClientHost, event: &mut RenderGuiPostEvent<'_>) {
@@ -138,12 +132,7 @@ pub(crate) fn config(host: &dyn ClientHost) -> Config {
     loaded
 }
 
-/// The render distance the game tick should apply, if a press is waiting. Called from the mixin helper.
-pub fn take_pending() -> Option<i32> {
-    PENDING.lock().ok().and_then(|mut slot| slot.take())
-}
-
-/// The value the game tick applied, for the notification. Called from the mixin helper.
+/// The value the keystroke applied, for the notification.
 pub fn report_applied(applied: i32) {
     let (notify, style, duration, presets) = match CONFIG.lock() {
         Ok(slot) => match slot.as_ref() {

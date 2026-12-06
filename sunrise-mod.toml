@@ -1,35 +1,11 @@
 id = "render_distance_cycler"
 name = "Render Distance Cycler"
-version = "1.1.0"
+version = "1.2.0"
 description = "Cycles the client render distance through configurable presets with one key."
 api = "0.2"
 side = "client"
 
 [native]
 game = "26.3"
-sunrise = "6b88e52b2be956e32007f632923a1cdabd07679b"
+sunrise = "7a34d592d5da792abe8a003eaab564f2711a83fb"
 
-[[native.mixin]]
-id = "apply"
-target = "sunrise_client::game::Game<'_>::tick"
-kind = "HEAD"
-helper = "src/mixins/apply.rs"
-bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
-
-[[native.mixin]]
-id = "config_button"
-target = "sunrise_client::game::Game<'_>::render"
-kind = "HEAD"
-helper = "src/mixins/config_button.rs"
-bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
-
-[[native.mixin]]
-id = "config_act"
-target = "sunrise_client::game::options::Game<'_>::options_mouse"
-kind = "MODIFY_ARG"
-selector = "self.handle_option_events"
-require = 2
-ordinal = 1
-argument = 0
-helper = "src/mixins/config_act.rs"
-bindings = [{ name = "events", ty = "Vec<Event>", value = "$value" }]

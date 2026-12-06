@@ -97,7 +97,7 @@ pub(crate) fn init(screen: &ScreenView<'_>, widgets: &mut dyn ScreenWidgets) {
         |state, _| {
             update(|draft| {
                 draft.notify = !draft.notify;
-                state.label = Text::literal(if draft.notify { "On" } else { "Off" });
+                state.message = Text::literal(if draft.notify { "On" } else { "Off" });
             });
         },
     ));
@@ -107,7 +107,7 @@ pub(crate) fn init(screen: &ScreenView<'_>, widgets: &mut dyn ScreenWidgets) {
         |state, _| {
             update(|draft| {
                 draft.notify_style = next_style(draft.notify_style);
-                state.label = Text::literal(style_name(draft.notify_style));
+                state.message = Text::literal(style_name(draft.notify_style));
             });
         },
     ));

@@ -6,14 +6,15 @@ A client mod for Starling that cycles the render distance through configurable p
 
 Press `R` in game to step through the presets in order (default `8` then `2` then `120`, wrapping).
 Hold `Shift` to step backward. A press is ignored when the same key fired less than 250 ms ago, and
-while a text field, chat or a menu screen has input. A small panel confirms the new distance.
+while a text field, chat or a menu screen has input. The new distance is applied at once, written to
+`options.txt`, and a small panel confirms it.
 
 When the current render distance is not one of the presets (for example, the player set 12 by hand),
 the next press goes to the first preset.
 
 ## Install
 
-1. Build or download `render-distance-cycler-1.1.0.smod` from the releases page.
+1. Download `render-distance-cycler-1.2.0.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
 
@@ -22,17 +23,10 @@ the next press goes to the first preset.
 `config/render-distance-cycler.txt`, written on first launch with a comment above each option.
 Restart the game after editing the file, or use the in-game editor.
 
-**Options > Mods > Render Distance Cycler > Config** opens an editor for all six options on desktop.
-On Android, open **Options > Mods** and press the **Config** button that sits with the native build
-buttons; it opens the same editor. **Save** writes the file and applies the new values at once;
-**Cancel** or Escape leaves the file alone.
-
-The Android button is added by game-crate mixins: a `HEAD` on `Game::render` adds one more button,
-labelled Config and carrying the otherwise unused `NativeGameAct::BuildServer` action, while the
-native Mods page is open. A `MODIFY_ARG` on the second `self.handle_option_events` call in
-`Game::options::options_mouse` filters that action from the click events and requests the config
-screen; the render helper opens it on the next frame. The render crate's native page has no
-extension point for a mod screen, so the button lives beside Compile and Restart instead.
+**Options > Mods > Render Distance Cycler > Config** opens an editor for all six options. The Mods
+page shows Config because the mod registers its own screen with `Registrar::register_config_screen`.
+**Save** writes the file and updates the live values at once; **Cancel** or Escape leaves the file
+alone.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -49,31 +43,27 @@ never crashes the mod.
 
 ## How it works
 
-The mod API has no call that changes a client's render distance, so the mod changes the game's own
-setting from a native mixin. It hooks the start of `Game::tick`, and when a press is waiting it sets
-`settings.render_distance` and runs `apply_settings`, the same path the game's own `render-distance`
-control command uses. The value is clamped to 2 to 128, Sunrise's cap (vanilla stops at 32; the
-server protocol's view distance tops out at 127).
+Starling 26.3 exposes the vanilla video options as a typed write:
+`ClientHost::apply_vanilla_video_options(&VanillaVideoOptionsChange { render_distance: ... })`. The
+`input_key` hook calls it, so the mod needs no native mixins. The API validates and clamps the value,
+applies live renderer effects, and persists it to `options.txt`. The configured presets allow 2 to
+128, Starling's extended render cap; without extended render overrides the game clamps to 32.
 
 The key and drawing side lives in the normal mod hooks: `input_key` reads the press, and
-`render_gui_post` draws the panel. See `src/mixins/` for the three mixin helpers and `src/lib.rs`
-for the hooks.
+`render_gui_post` draws the panel. See `src/lib.rs` for the hooks.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `sunrise-mod.toml` | Manifest: id, version, pins, and the mixin rows. |
+| `sunrise-mod.toml` | Manifest: id, version, and the pinned Starling build. |
 | `Cargo.toml` | Crate manifest. Its only dependency is the mod API. |
-| `src/lib.rs` | Hooks, shared state, and the helper's entry points. |
+| `src/lib.rs` | Hooks, shared state, and the render-distance write. |
 | `src/cycle.rs` | The pure preset cycle and the notification tier. |
 | `src/config.rs` | Config parsing, defaults and validation. |
 | `src/notify.rs` | The toast, HUD and chat notification drawing. |
 | `src/screen.rs` | The in-game Config screen: fields, buttons and drawing. |
-| `src/mixins/apply.rs` | The mixin helper that applies a waiting distance. |
-| `src/mixins/config_button.rs` | Adds the Android Config button to the native Mods page. |
-| `src/mixins/config_act.rs` | Filters the Config action from the click events and requests the screen. |
-| `NOTES.md` | Recon: what the build path, API and limits are, verified against the preview 7 source. |
+| `NOTES.md` | Recon: what the build path, API and limits are, verified against the pinned source. |
 
 ## Build
 
