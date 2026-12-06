@@ -10,27 +10,56 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 const VW: f32 = 1280.0;
 const VH: f32 = 720.0;
-const MARGIN: f32 = 24.0;
-const GAP: f32 = 16.0;
-const RIGHT_W: f32 = 416.0;
+const WINDOW_W: f32 = 1000.0;
+const WINDOW_H: f32 = 600.0;
+const PAD: f32 = 24.0;
+const HEADER_H: f32 = 56.0;
+const LABEL_W: f32 = 320.0;
 
-const BG: u32 = 0xFF14_171B;
-const BG_DARK: u32 = 0xFF0D_0F12;
-const PANEL: u32 = 0xFF1B_1F24;
-const CARD: u32 = 0xFF0D_0F12;
-const BORDER: u32 = 0xFF25_2A30;
-const BORDER_LIGHT: u32 = 0xFF31_3840;
-const TEXT: u32 = 0xFFEC_E8DD;
-const FAINT: u32 = 0xFF43_4D58;
-const MUTED: u32 = 0xFF8A_929C;
-const MUTED_LIGHT: u32 = 0xFFA4_ACB6;
-const GREEN: u32 = 0xFF86_C06A;
-const GREEN_DARK: u32 = 0xFF7A_AF61;
-const GOLD: u32 = 0xFFF0_B43C;
-const RED: u32 = 0xFFF0_7A66;
-const TEAL: u32 = 0xFF16_303A;
-const TEAL_LIGHT: u32 = 0xFF1B_3B43;
-const TEAL_LINE: u32 = 0xFF25_494B;
+const PRESET_SLOTS: usize = 5;
+const CHIP_W: f32 = 84.0;
+const CHIP_H: f32 = 52.0;
+const CHIP_GAP: f32 = 22.0;
+const PLUS_W: f32 = 48.0;
+const PLUS_GAP: f32 = 10.0;
+const CONTROL_H: f32 = 34.0;
+
+const PRESETS_LABEL_Y: f32 = 88.0;
+const PRESETS_ROW_Y: f32 = 108.0;
+const KEYS_LABEL_Y: f32 = 190.0;
+const KEY_ROW1_Y: f32 = 210.0;
+const KEY_ROW2_Y: f32 = 256.0;
+const DIVIDER_Y: f32 = 310.0;
+const NOTIFY_LABEL_Y: f32 = 330.0;
+const NOTIFY_ROW1_Y: f32 = 350.0;
+const NOTIFY_ROW2_Y: f32 = 396.0;
+const NOTIFY_ROW3_Y: f32 = 448.0;
+const FOOTER_LINE_Y: f32 = 536.0;
+const FOOTER_Y: f32 = 552.0;
+
+const SCRIM: u32 = 0x6607_090C;
+const WINDOW: u32 = 0xFFF7_F7F5;
+const WINDOW_BORDER: u32 = 0xFFDC_DCD6;
+const HEADER_LINE: u32 = 0xFFE6_E6E0;
+const TEXT: u32 = 0xFF17_181A;
+const MUTED: u32 = 0xFF6B_6E74;
+const FAINT: u32 = 0xFF9A_9DA3;
+const CARD: u32 = 0xFFFF_FFFF;
+const CARD_BORDER: u32 = 0xFFE3_E3DD;
+const CARD_HOVER: u32 = 0xFFF1_F1EC;
+const TRACK: u32 = 0xFFEC_ECE7;
+const ACCENT: u32 = 0xFF7F_DB93;
+const ACCENT_HOVER: u32 = 0xFF6F_D287;
+const ACCENT_DARK: u32 = 0xFF3F_8F52;
+const ACCENT_TEXT: u32 = 0xFF10_3A1D;
+const ACCENT_SOFT: u32 = 0xFFEA_F6EC;
+const ACCENT_OFF: u32 = 0xFFCD_E5D2;
+const ACCENT_OFF_TEXT: u32 = 0xFF5E_7A64;
+const RED: u32 = 0xFFD2_4F42;
+const RED_TEXT: u32 = 0xFFA8_2F24;
+const GREEN_TEXT: u32 = 0xFF2F_6F3E;
+const AMBER_TEXT: u32 = 0xFF8A_5A12;
+const DOT_OFF: u32 = 0xFFD0_D0CA;
 
 static OPEN: Mutex<Option<Arc<Mutex<State>>>> = Mutex::new(None);
 
@@ -62,6 +91,8 @@ struct State {
     focus: Focus,
     capture_key: bool,
     slider_drag: bool,
+    preset_drag: Option<usize>,
+    preset_drag_target: Option<usize>,
     preset_scroll: usize,
     status: Status,
     live_distance: i32,
@@ -83,6 +114,8 @@ impl State {
             focus: Focus::None,
             capture_key: false,
             slider_drag: false,
+            preset_drag: None,
+            preset_drag_target: None,
             preset_scroll: 0,
             status: Status::Idle,
             live_distance: host.graphics_options().render_distance,
@@ -135,7 +168,7 @@ impl State {
         !(key_matches && duration_matches)
     }
 
-    fn save(&mut self, host: &mut dyn ClientHost) {
+    fn save(&mut self, host: &dyn ClientHost) {
         let presets = self.presets_text();
         let modifier = modifier_name(self.reverse_modifier)
             .unwrap_or("")
@@ -158,6 +191,9 @@ impl State {
                     self.status = Status::Saved;
                     self.focus = Focus::None;
                     self.capture_key = false;
+                    self.slider_drag = false;
+                    self.preset_drag = None;
+                    self.preset_drag_target = None;
                 }
                 Err(error) => self.status = Status::Failed(format!("cannot write config: {error}")),
             },
@@ -178,6 +214,8 @@ impl State {
         self.focus = Focus::None;
         self.capture_key = false;
         self.slider_drag = false;
+        self.preset_drag = None;
+        self.preset_drag_target = None;
         self.preset_scroll = 0;
         self.status = Status::Idle;
     }
@@ -192,39 +230,46 @@ impl State {
             self.add_error = Some("Use a whole number.".to_owned());
             return;
         };
-        if !(-999..=999).contains(&value) {
+        if !(MIN_RENDER_DISTANCE..=MAX_RENDER_DISTANCE).contains(&value) {
             self.add_error = Some("Use a number from 2 to 128.".to_owned());
+            return;
+        }
+        if self.presets.contains(&value) {
+            self.add_error = Some("That value is already in the list.".to_owned());
             return;
         }
         self.presets.push(value);
         self.add_text.clear();
         self.add_error = None;
         self.status = Status::Idle;
-        self.preset_scroll = self.presets.len().saturating_sub(3);
+        self.preset_scroll = self.presets.len().saturating_sub(PRESET_SLOTS);
     }
 
     fn remove_preset(&mut self, index: usize) {
         if index < self.presets.len() {
             self.presets.remove(index);
-            self.preset_scroll = self.preset_scroll.min(self.presets.len().saturating_sub(3));
+            self.preset_scroll = self
+                .preset_scroll
+                .min(self.presets.len().saturating_sub(PRESET_SLOTS));
             self.status = Status::Idle;
         }
     }
 
-    fn move_preset(&mut self, index: usize, delta: isize) {
-        if delta < 0 && index > 0 {
-            self.presets.swap(index, index - 1);
-            self.status = Status::Idle;
-        } else if delta > 0 && index + 1 < self.presets.len() {
-            self.presets.swap(index, index + 1);
-            self.status = Status::Idle;
-        }
+    fn move_preset_to(&mut self, from: usize, to: usize) {
+        move_preset(&mut self.presets, from, to);
+        self.status = Status::Idle;
     }
 
     fn scroll_presets(&mut self, delta: isize) {
-        let max = self.presets.len().saturating_sub(3);
+        let max = self.presets.len().saturating_sub(PRESET_SLOTS);
         let next = self.preset_scroll as isize + delta;
         self.preset_scroll = next.clamp(0, max as isize) as usize;
+    }
+
+    fn clamp_scroll(&mut self) {
+        self.preset_scroll = self
+            .preset_scroll
+            .min(self.presets.len().saturating_sub(PRESET_SLOTS));
     }
 
     fn set_duration_from_slider(&mut self, slider: [f32; 4], pointer_x: f32) {
@@ -232,30 +277,6 @@ impl State {
         let value = (500.0 + fraction * 9_500.0).round() as u64 / 100;
         self.duration_text = (value * 100).max(500).to_string();
         self.status = Status::Idle;
-    }
-
-    fn next_forward(&self) -> Option<i32> {
-        if self.presets.is_empty() {
-            None
-        } else {
-            Some(crate::cycle::next_preset(
-                self.live_distance,
-                &self.presets,
-                true,
-            ))
-        }
-    }
-
-    fn next_reverse(&self) -> Option<i32> {
-        if self.presets.is_empty() {
-            None
-        } else {
-            Some(crate::cycle::next_preset(
-                self.live_distance,
-                &self.presets,
-                false,
-            ))
-        }
     }
 }
 
@@ -290,15 +311,16 @@ impl ScreenWidget for ConfigWidget {
     ) {
         self.size = draw.size();
         let layout = Layout::new(self.size);
+        let _ = host.apply_screen_blur();
         let mut state = self.state();
         state.live_distance = host.graphics_options().render_distance;
+        state.clamp_scroll();
         draw_screen(
             draw,
             &layout,
             &state,
             layout.virtual_mouse(mouse),
             host.millis(),
-            host.local_player().is_some(),
         );
     }
 
@@ -315,26 +337,67 @@ impl ScreenWidget for ConfigWidget {
         }
         let layout = Layout::new(self.size);
         let p = layout.virtual_mouse(mouse);
-        if !inside([0.0, 0.0, layout.vw, VH], p) {
-            return false;
-        }
         let mut state = self.state();
+        if !inside(layout.window(), p) {
+            state.focus = Focus::None;
+            state.capture_key = false;
+            state.slider_drag = false;
+            state.preset_drag = None;
+            state.preset_drag_target = None;
+            state.add_error = None;
+            state.add_text.clear();
+            return true;
+        }
+        let count = state.presets.len();
+        if state.focus == Focus::Add {
+            let popover = layout.add_popover(count);
+            let field = add_field_rect(&layout, count);
+            let add = add_button_rect(&layout, count);
+            let cancel = cancel_button_rect(&layout, count);
+            if inside(field, p) {
+                state.focus = Focus::Add;
+                return true;
+            }
+            if inside(add, p) {
+                state.add_preset();
+                state.focus = Focus::Add;
+                return true;
+            }
+            if inside(cancel, p) {
+                close_add(&mut state);
+                return true;
+            }
+            if inside(popover, p) {
+                return true;
+            }
+            close_add(&mut state);
+            return true;
+        }
         if state.capture_key {
             state.capture_key = false;
             state.focus = Focus::None;
         }
-
-        if inside(hit(save_rect(&layout), 4.0, 4.0), p) {
+        state.slider_drag = false;
+        state.preset_drag = None;
+        state.preset_drag_target = None;
+        if inside(layout.close(), p) {
+            state.focus = Focus::None;
+            host.mod_screen_close(MOD_ID);
+            return true;
+        }
+        if inside(layout.save(), p) {
             if state.valid() {
                 state.save(host);
+            } else {
+                state.status = Status::Failed("fix the highlighted values first".to_owned());
             }
             return true;
         }
-        if inside(hit(reset_rect(&layout), 4.0, 4.0), p) {
+        if inside(layout.reset(), p) {
             state.reset();
             return true;
         }
-        if inside(hit(notify_toggle_rect(&layout), 8.0, 10.0), p) {
+        if inside(layout.notify_toggle(), p) {
             state.notify = !state.notify;
             state.status = Status::Idle;
             state.focus = Focus::None;
@@ -345,79 +408,70 @@ impl ScreenWidget for ConfigWidget {
                 .into_iter()
                 .enumerate()
             {
-                if inside(style_rect(&layout, index), p) {
+                if inside(layout.style_rect(index), p) {
                     state.notify_style = style;
                     state.status = Status::Idle;
                     state.focus = Focus::None;
                     return true;
                 }
             }
-            if inside(hit(slider_rect(&layout), 4.0, 12.0), p) {
+            if inside(hit(layout.slider(), 0.0, 10.0), p) {
                 state.slider_drag = true;
                 state.focus = Focus::None;
-                state.set_duration_from_slider(slider_rect(&layout), p[0]);
+                state.set_duration_from_slider(layout.slider(), p[0]);
                 return true;
             }
-            if inside(hit(duration_field_rect(&layout), 4.0, 6.0), p) {
+            if inside(layout.duration_field(), p) {
                 state.focus = Focus::Duration;
                 return true;
             }
         }
-        if inside(hit(key_field_rect(&layout), 4.0, 6.0), p) {
-            state.focus = Focus::Key;
-            return true;
-        }
-        if inside(hit(key_capture_rect(&layout), 4.0, 6.0), p) {
+        if inside(layout.key_field(), p) {
             state.focus = Focus::Key;
             state.capture_key = true;
             return true;
         }
         for index in 0..5 {
-            if inside(hit(modifier_rect(&layout, index), 2.0, 8.0), p) {
+            if inside(layout.modifier_rect(index), p) {
                 state.reverse_modifier = modifier_bits(index);
                 state.status = Status::Idle;
                 state.focus = Focus::None;
                 return true;
             }
         }
-        if inside(hit(scroll_left_rect(&layout), 6.0, 6.0), p) {
-            state.scroll_presets(-1);
-            return true;
+        if layout.scrolls(count) {
+            if inside(layout.scroll_left(), p) {
+                state.scroll_presets(-1);
+                return true;
+            }
+            if inside(layout.scroll_right(), p) {
+                state.scroll_presets(1);
+                return true;
+            }
         }
-        if inside(hit(scroll_right_rect(&layout), 6.0, 6.0), p) {
-            state.scroll_presets(1);
-            return true;
-        }
-        for slot in 0..3 {
+        let slots = layout.visible_slots(count);
+        for slot in 0..slots {
             let index = state.preset_scroll + slot;
-            if index >= state.presets.len() {
+            if index >= count {
                 break;
             }
-            let card = preset_card_rect(&layout, slot);
-            if inside(hit(remove_rect(card), 6.0, 6.0), p) {
+            let chip = layout.preset_chip(slot);
+            if inside(remove_rect(chip), p) {
                 state.remove_preset(index);
                 return true;
             }
-            if inside(hit(card_left_rect(card), 3.0, 4.0), p) {
-                state.move_preset(index, -1);
-                return true;
-            }
-            if inside(hit(card_right_rect(card), 3.0, 4.0), p) {
-                state.move_preset(index, 1);
-                return true;
-            }
-            if inside(card, p) {
+            if inside(chip, p) {
                 state.focus = Focus::None;
+                state.preset_drag = Some(index);
+                state.preset_drag_target = Some(index);
                 return true;
             }
         }
-        if inside(hit(add_field_rect(&layout), 3.0, 4.0), p) {
+        if inside(layout.plus_chip(count), p) {
             state.focus = Focus::Add;
-            return true;
-        }
-        if inside(hit(add_button_rect(&layout), 3.0, 4.0), p) {
-            state.add_preset();
-            state.focus = Focus::Add;
+            state.add_text.clear();
+            state.add_error = None;
+            state.capture_key = false;
             return true;
         }
         state.focus = Focus::None;
@@ -432,9 +486,15 @@ impl ScreenWidget for ConfigWidget {
         _modifiers: u32,
     ) -> bool {
         let mut state = self.state();
-        let was_dragging = state.slider_drag;
+        let slider = state.slider_drag;
         state.slider_drag = false;
-        was_dragging
+        let from = state.preset_drag.take();
+        let to = state.preset_drag_target.take();
+        if let (Some(from), Some(to)) = (from, to) {
+            state.move_preset_to(from, to);
+            return true;
+        }
+        slider
     }
 
     fn mouse_dragged(
@@ -449,7 +509,24 @@ impl ScreenWidget for ConfigWidget {
         let p = layout.virtual_mouse(mouse);
         let mut state = self.state();
         if state.slider_drag {
-            state.set_duration_from_slider(slider_rect(&layout), p[0]);
+            state.set_duration_from_slider(layout.slider(), p[0]);
+            return true;
+        }
+        if state.preset_drag.is_some() {
+            let count = state.presets.len();
+            let slots = layout.visible_slots(count);
+            if slots > 0 {
+                let mut target = state.preset_scroll;
+                for slot in 0..slots {
+                    let chip = layout.preset_chip(slot);
+                    if p[0] >= chip[0] + chip[2] * 0.5 {
+                        target = state.preset_scroll + slot + 1;
+                    } else {
+                        break;
+                    }
+                }
+                state.preset_drag_target = Some(target);
+            }
             return true;
         }
         false
@@ -464,7 +541,8 @@ impl ScreenWidget for ConfigWidget {
     ) -> bool {
         let layout = Layout::new(self.size);
         let p = layout.virtual_mouse(mouse);
-        if !inside(layout.presets(), p) || self.state().presets.len() <= 3 {
+        let mut state = self.state();
+        if !inside(layout.presets_control(), p) || !layout.scrolls(state.presets.len()) {
             return false;
         }
         let delta = if scroll[1] > 0.0 {
@@ -477,7 +555,7 @@ impl ScreenWidget for ConfigWidget {
         if delta == 0 {
             return false;
         }
-        self.state().scroll_presets(delta);
+        state.scroll_presets(delta);
         true
     }
 
@@ -504,71 +582,96 @@ impl ScreenWidget for ConfigWidget {
             state.status = Status::Idle;
             return true;
         }
-        if state.focus == Focus::None && key != "key.keyboard.tab" {
-            return false;
-        }
         match key {
-            "key.keyboard.backspace" => {
-                match state.focus {
-                    Focus::Add => {
-                        state.add_text.pop();
-                        state.add_error = None;
-                    }
-                    Focus::Key => {
-                        state.key_text.pop();
-                    }
-                    Focus::Duration => {
-                        state.duration_text.pop();
-                    }
-                    Focus::None => {}
+            "key.keyboard.escape" => {
+                if state.focus == Focus::None {
+                    return false;
                 }
-                state.status = Status::Idle;
-                true
-            }
-            "key.keyboard.enter" | "key.keyboard.keypad.enter" => {
-                if state.focus == Focus::Add {
-                    state.add_preset();
-                } else {
-                    state.focus = Focus::None;
-                }
+                close_add(&mut state);
+                state.focus = Focus::None;
                 true
             }
             "key.keyboard.tab" => {
                 state.focus = match state.focus {
-                    Focus::Add => Focus::Key,
-                    Focus::Key => Focus::Duration,
-                    Focus::Duration => Focus::Add,
-                    Focus::None => Focus::Add,
+                    Focus::None => Focus::Key,
+                    Focus::Add => {
+                        state.add_text.clear();
+                        state.add_error = None;
+                        Focus::Key
+                    }
+                    Focus::Key => {
+                        if state.notify {
+                            Focus::Duration
+                        } else {
+                            Focus::None
+                        }
+                    }
+                    Focus::Duration => Focus::None,
                 };
+                state.capture_key = false;
                 true
             }
-            "key.keyboard.escape" => {
-                state.focus = Focus::None;
-                false
+            "key.keyboard.enter" | "key.keyboard.keypad.enter" => match state.focus {
+                Focus::Add => {
+                    state.add_preset();
+                    state.focus = Focus::Add;
+                    true
+                }
+                Focus::Key => {
+                    state.capture_key = true;
+                    true
+                }
+                Focus::Duration => {
+                    state.focus = Focus::None;
+                    true
+                }
+                Focus::None => false,
+            },
+            "key.keyboard.backspace" => match state.focus {
+                Focus::Add => {
+                    state.add_text.pop();
+                    state.add_error = None;
+                    state.status = Status::Idle;
+                    true
+                }
+                Focus::Duration => {
+                    state.duration_text.pop();
+                    state.status = Status::Idle;
+                    true
+                }
+                Focus::Key => {
+                    state.key_text.clear();
+                    state.status = Status::Idle;
+                    true
+                }
+                Focus::None => false,
+            },
+            _ => {
+                if state.focus == Focus::Key {
+                    if is_modifier_key(key) {
+                        return true;
+                    }
+                    state.key_text = display_key(key);
+                    state.focus = Focus::None;
+                    state.status = Status::Idle;
+                    true
+                } else {
+                    state.focus != Focus::None
+                }
             }
-            _ => false,
         }
     }
 
     fn char_typed(&mut self, _host: &mut dyn ClientHost, c: char, _modifiers: u32) -> bool {
         let mut state = self.state();
-        if state.capture_key || state.focus == Focus::None {
-            return state.capture_key;
+        if state.capture_key {
+            return true;
         }
         match state.focus {
             Focus::Add => {
                 if (c.is_ascii_digit() || c == '-') && state.add_text.len() < 5 {
                     state.add_text.push(c);
                     state.add_error = None;
-                    state.status = Status::Idle;
-                }
-                true
-            }
-            Focus::Key => {
-                if (c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-                    && state.key_text.len() < 40
-                {
-                    state.key_text.push(c);
                     state.status = Status::Idle;
                 }
                 true
@@ -580,6 +683,7 @@ impl ScreenWidget for ConfigWidget {
                 }
                 true
             }
+            Focus::Key => true,
             Focus::None => false,
         }
     }
@@ -608,8 +712,9 @@ impl ScreenWidget for ConfigWidget {
         };
         Some(WidgetNarration::Text {
             message: Text::literal(format!(
-                "Preset cycling settings. Presets {presets}. Cycle key {}. Reverse modifier {}. {notification} Tab moves between add value, cycle key and duration.",
-                display_key(&state.key_text),
+                "Preset cycling settings. Current render distance {}. Presets {presets}. Cycle key {}. Reverse modifier {}. {notification} Drag preset values to reorder, or use each remove button. Tab moves between the key and duration fields.",
+                state.live_distance,
+                key_label(&state.key_text),
                 modifier_name(state.reverse_modifier).unwrap_or("None")
             )),
         })
@@ -668,49 +773,225 @@ pub(crate) fn closing(screen: &ScreenView<'_>) {
 struct Layout {
     scale: f32,
     oy: f32,
-    vw: f32,
+    window: [f32; 4],
 }
 
 impl Layout {
     fn new(size: [f32; 2]) -> Self {
         let scale = (size[0] / VW).min(size[1] / VH).max(0.01);
+        let oy = (size[1] - VH * scale) / 2.0;
+        let vw = size[0] / scale;
+        let wx = ((vw - WINDOW_W) * 0.5).max(0.0);
+        let wy = ((VH - WINDOW_H) * 0.5).max(0.0);
         Self {
             scale,
-            oy: (size[1] - VH * scale) / 2.0,
-            vw: size[0] / scale,
+            oy,
+            window: [wx, wy, WINDOW_W, WINDOW_H],
         }
     }
 
-    fn left_w(&self) -> f32 {
-        (self.vw - MARGIN * 2.0 - GAP - RIGHT_W).max(800.0)
+    fn window(&self) -> [f32; 4] {
+        self.window
     }
 
-    fn right_x(&self) -> f32 {
-        self.vw - MARGIN - RIGHT_W
+    fn x(&self) -> f32 {
+        self.window[0]
     }
 
-    fn presets(&self) -> [f32; 4] {
-        [MARGIN, 96.0, self.left_w(), 216.0]
+    fn y(&self) -> f32 {
+        self.window[1]
     }
 
-    fn shortcut(&self) -> [f32; 4] {
-        [MARGIN, 324.0, self.left_w(), 164.0]
+    fn content_x(&self) -> f32 {
+        self.x() + PAD
     }
 
-    fn notify(&self) -> [f32; 4] {
-        [MARGIN, 500.0, self.left_w(), 166.0]
+    fn content_right(&self) -> f32 {
+        self.x() + WINDOW_W - PAD
     }
 
-    fn preview(&self) -> [f32; 4] {
-        [self.right_x(), 118.0, RIGHT_W, 186.0]
+    fn control_x(&self) -> f32 {
+        self.content_x() + LABEL_W
     }
 
-    fn cycle(&self) -> [f32; 4] {
-        [self.right_x(), 318.0, RIGHT_W, 116.0]
+    fn control_w(&self) -> f32 {
+        self.content_right() - self.control_x()
     }
 
-    fn saved(&self) -> [f32; 4] {
-        [self.right_x(), 446.0, RIGHT_W, 220.0]
+    fn header_line(&self) -> [f32; 4] {
+        [self.x() + 1.0, self.y() + HEADER_H, WINDOW_W - 2.0, 1.0]
+    }
+
+    fn close(&self) -> [f32; 4] {
+        [self.content_right() - 32.0, self.y() + 12.0, 32.0, 32.0]
+    }
+
+    fn presets_control(&self) -> [f32; 4] {
+        [
+            self.control_x(),
+            self.y() + PRESETS_ROW_Y,
+            self.control_w(),
+            CHIP_H,
+        ]
+    }
+
+    fn visible_slots(&self, count: usize) -> usize {
+        count.min(PRESET_SLOTS)
+    }
+
+    fn scrolls(&self, count: usize) -> bool {
+        count > PRESET_SLOTS
+    }
+
+    fn preset_chip(&self, slot: usize) -> [f32; 4] {
+        [
+            self.control_x() + slot as f32 * (CHIP_W + CHIP_GAP),
+            self.y() + PRESETS_ROW_Y,
+            CHIP_W,
+            CHIP_H,
+        ]
+    }
+
+    fn plus_chip(&self, count: usize) -> [f32; 4] {
+        let slots = self.visible_slots(count);
+        let x = if slots == 0 {
+            self.control_x()
+        } else {
+            self.preset_chip(slots - 1)[0] + CHIP_W + PLUS_GAP
+        };
+        [x, self.y() + PRESETS_ROW_Y, PLUS_W, CHIP_H]
+    }
+
+    fn scroll_left(&self) -> [f32; 4] {
+        [
+            self.control_x() + 576.0,
+            self.y() + PRESETS_ROW_Y + 16.0,
+            20.0,
+            20.0,
+        ]
+    }
+
+    fn scroll_right(&self) -> [f32; 4] {
+        [
+            self.control_x() + 600.0,
+            self.y() + PRESETS_ROW_Y + 16.0,
+            20.0,
+            20.0,
+        ]
+    }
+
+    fn key_field(&self) -> [f32; 4] {
+        [
+            self.content_right() - 96.0,
+            self.y() + KEY_ROW1_Y,
+            96.0,
+            CONTROL_H,
+        ]
+    }
+
+    fn modifier_group_w(&self) -> f32 {
+        let widths = [78.0, 86.0, 56.0, 70.0, 62.0];
+        widths.iter().sum::<f32>() + 4.0 * 6.0
+    }
+
+    fn modifier_rect(&self, index: usize) -> [f32; 4] {
+        let widths = [78.0, 86.0, 56.0, 70.0, 62.0];
+        let start = self.content_right() - self.modifier_group_w();
+        let x = start + widths[..index].iter().sum::<f32>() + index as f32 * 6.0;
+        [x, self.y() + KEY_ROW2_Y, widths[index], CONTROL_H]
+    }
+
+    fn modifier_track(&self) -> [f32; 4] {
+        [
+            self.content_right() - self.modifier_group_w() - 3.0,
+            self.y() + KEY_ROW2_Y - 3.0,
+            self.modifier_group_w() + 6.0,
+            CONTROL_H + 6.0,
+        ]
+    }
+
+    fn notify_toggle(&self) -> [f32; 4] {
+        [
+            self.content_right() - 44.0,
+            self.y() + NOTIFY_ROW1_Y + 5.0,
+            44.0,
+            24.0,
+        ]
+    }
+
+    fn style_group_w(&self) -> f32 {
+        3.0 * 100.0 + 2.0 * 6.0
+    }
+
+    fn style_rect(&self, index: usize) -> [f32; 4] {
+        [
+            self.content_right() - self.style_group_w() + index as f32 * 106.0,
+            self.y() + NOTIFY_ROW2_Y,
+            100.0,
+            CONTROL_H,
+        ]
+    }
+
+    fn style_track(&self) -> [f32; 4] {
+        [
+            self.content_right() - self.style_group_w() - 3.0,
+            self.y() + NOTIFY_ROW2_Y - 3.0,
+            self.style_group_w() + 6.0,
+            CONTROL_H + 6.0,
+        ]
+    }
+
+    fn slider(&self) -> [f32; 4] {
+        [
+            self.control_x(),
+            self.y() + NOTIFY_ROW3_Y + 13.0,
+            self.control_w() - 110.0,
+            8.0,
+        ]
+    }
+
+    fn duration_field(&self) -> [f32; 4] {
+        [
+            self.content_right() - 96.0,
+            self.y() + NOTIFY_ROW3_Y,
+            96.0,
+            CONTROL_H,
+        ]
+    }
+
+    fn footer_line(&self) -> [f32; 4] {
+        [
+            self.content_x(),
+            self.y() + FOOTER_LINE_Y,
+            self.content_right() - self.content_x(),
+            1.0,
+        ]
+    }
+
+    fn save(&self) -> [f32; 4] {
+        [
+            self.content_right() - 148.0,
+            self.y() + FOOTER_Y,
+            148.0,
+            32.0,
+        ]
+    }
+
+    fn reset(&self) -> [f32; 4] {
+        [
+            self.content_right() - 148.0 - 8.0 - 128.0,
+            self.y() + FOOTER_Y,
+            128.0,
+            32.0,
+        ]
+    }
+
+    fn add_popover(&self, count: usize) -> [f32; 4] {
+        let plus = self.plus_chip(count);
+        let left = (plus[0] + plus[2] / 2.0 - 120.0)
+            .min(self.content_right() - 240.0)
+            .max(self.content_x());
+        [left, self.y() + PRESETS_ROW_Y + CHIP_H + 8.0, 240.0, 126.0]
     }
 
     fn point(&self, x: f32, y: f32) -> [f32; 2] {
@@ -737,490 +1018,415 @@ fn draw_screen(
     state: &State,
     mouse: [f32; 2],
     millis: u64,
-    in_world: bool,
 ) {
     let size = draw.size();
-    draw.draw_menu_background([0.0, 0.0, size[0], size[1]], in_world);
-    draw.fill([0.0, 0.0, size[0], size[1]], 0x3310_1418);
+    draw.fill([0.0, 0.0, size[0], size[1]], SCRIM);
+    draw_window(draw, layout);
+    draw_header(draw, layout, mouse);
+    draw_presets(draw, layout, state, mouse);
+    draw_keys(draw, layout, state, mouse);
+    draw_divider(draw, layout);
+    draw_notification(draw, layout, state, mouse, millis);
+    draw_footer(draw, layout, state, mouse);
+    if state.focus == Focus::Add {
+        draw_add_popover(draw, layout, state, mouse, millis);
+    }
+}
 
-    text(draw, layout, "Preset cycling", 24.0, 18.0, 2.8, TEXT);
+fn draw_window(draw: &mut dyn DrawContext, layout: &Layout) {
+    let window = layout.window();
+    fill_round_rect(draw, layout, window, 12.0, WINDOW_BORDER);
+    fill_round_rect(draw, layout, inset(window, 1.0), 11.0, WINDOW);
+}
+
+fn draw_header(draw: &mut dyn DrawContext, layout: &Layout, mouse: [f32; 2]) {
     text(
         draw,
         layout,
-        "Press one key to step through your presets in order. Hold the reverse key to step back.",
-        24.0,
-        58.0,
-        0.95,
-        MUTED_LIGHT,
+        "Preset cycling",
+        layout.content_x(),
+        layout.y() + 17.0,
+        2.1,
+        TEXT,
     );
-
-    draw_presets(draw, layout, state, mouse, millis);
-    draw_shortcut(draw, layout, state, mouse, millis);
-    draw_notification(draw, layout, state, mouse, millis);
-    draw_preview(draw, layout, state);
-    draw_cycle(draw, layout, state);
-    draw_saved(draw, layout, state);
-    draw_footer(draw, layout, state, mouse);
-}
-
-fn draw_presets(
-    draw: &mut dyn DrawContext,
-    layout: &Layout,
-    state: &State,
-    mouse: [f32; 2],
-    millis: u64,
-) {
-    let panel_rect = layout.presets();
-    panel(draw, layout, panel_rect);
-    let px = panel_rect[0];
-    let py = panel_rect[1];
-    let pw = panel_rect[2];
-    let pad = 20.0;
-    text(draw, layout, "Presets", px + pad, py + 16.0, 1.6, TEXT);
-    let chip_x = px + pad + text_width(draw, "Presets", 1.6) + 10.0;
-    chip(
+    let close = layout.close();
+    let hover = inside(close, mouse);
+    card(
         draw,
         layout,
-        chip_x,
-        py + 17.0,
-        "presets",
-        MUTED_LIGHT,
-        BG_DARK,
+        close,
+        if hover { CARD_HOVER } else { CARD },
+        CARD_BORDER,
+        8.0,
     );
+    cross(
+        draw,
+        layout,
+        [
+            close[0] + close[2] / 2.0,
+            close[1] + close[3] / 2.0,
+            10.0,
+            10.0,
+        ],
+        1.4,
+        if hover { RED_TEXT } else { MUTED },
+    );
+    let line = layout.header_line();
+    draw.fill(layout.rect(line), HEADER_LINE);
+}
 
-    let scrolling = state.presets.len() > 3;
-    let hint_right = px + pw - pad - if scrolling { 64.0 } else { 0.0 };
+fn draw_presets(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mouse: [f32; 2]) {
+    let x = layout.content_x();
+    text(
+        draw,
+        layout,
+        "Presets",
+        x,
+        layout.y() + PRESETS_LABEL_Y,
+        0.9,
+        MUTED,
+    );
     right_text(
         draw,
         layout,
-        "Order matters. The key steps from left to right.",
-        hint_right,
-        py + 20.0,
-        0.8,
+        "Drag to reorder.",
+        layout.content_right(),
+        layout.y() + PRESETS_LABEL_Y,
+        0.76,
         MUTED,
     );
-    if scrolling {
-        small_button(
-            draw,
-            layout,
-            scroll_left_rect(layout),
-            "<",
-            mouse,
-            state.preset_scroll > 0,
-        );
-        small_button(
-            draw,
-            layout,
-            scroll_right_rect(layout),
-            ">",
-            mouse,
-            state.preset_scroll < state.presets.len().saturating_sub(3),
-        );
-    }
-
-    if state.presets.is_empty() {
-        for slot in 0..2 {
-            let card = preset_card_rect(layout, slot);
-            draw.fill(layout.rect(card), CARD);
-            border(draw, layout, card, BORDER);
-            text_center(
-                draw,
-                layout,
-                "+",
-                card[0] + card[2] / 2.0,
-                card[1] + 30.0,
-                1.8,
-                MUTED,
-            );
-        }
-        text_center(
-            draw,
-            layout,
-            "No presets yet",
-            px + pw / 2.0,
-            py + 158.0,
-            1.1,
-            TEXT,
-        );
-    } else {
-        for slot in 0..3 {
-            let index = state.preset_scroll + slot;
-            if index >= state.presets.len() {
-                break;
-            }
-            draw_preset_card(draw, layout, state, index, slot, mouse);
-        }
-    }
-
-    draw_add_card(draw, layout, state, mouse, millis);
-
-    let mut y = py + 166.0;
-    if let Some(error) = state.add_error.as_deref() {
-        dot(draw, layout, px + pad, y + 4.0, RED);
-        text(draw, layout, error, px + pad + 12.0, y, 0.8, RED);
-        y += 16.0;
-    }
-    let distinct = state
-        .presets
-        .iter()
-        .copied()
-        .collect::<std::collections::BTreeSet<_>>()
-        .len();
-    let at_least_two = distinct >= 2;
-    let in_range = state
-        .presets
-        .iter()
-        .all(|value| (MIN_RENDER_DISTANCE..=MAX_RENDER_DISTANCE).contains(value));
-    let unique = distinct == state.presets.len();
-
-    dot(
-        draw,
-        layout,
-        px + pad,
-        y + 4.0,
-        if at_least_two { GREEN } else { RED },
-    );
     text(
         draw,
         layout,
-        &format!("At least 2 distinct values  ({distinct} now)"),
-        px + pad + 12.0,
-        y,
-        0.8,
-        if at_least_two { MUTED_LIGHT } else { RED },
+        "Preset values",
+        x,
+        layout.y() + PRESETS_ROW_Y + 2.0,
+        1.0,
+        TEXT,
     );
-    y += 16.0;
-    dot(
-        draw,
-        layout,
-        px + pad,
-        y + 4.0,
-        if in_range { GREEN } else { RED },
-    );
-    text(
-        draw,
-        layout,
-        if in_range {
-            "Each value from 2 to 128"
-        } else {
-            "Each value must be 2 to 128"
-        },
-        px + pad + 12.0,
-        y,
-        0.8,
-        if in_range { MUTED_LIGHT } else { RED },
-    );
-    if !unique {
-        y += 16.0;
-        dot(draw, layout, px + pad, y + 4.0, RED);
+    if let Some(problem) = presets_problem(&state.presets) {
         text(
             draw,
             layout,
-            "Entries must be distinct",
-            px + pad + 12.0,
-            y,
-            0.8,
-            RED,
+            problem,
+            x,
+            layout.y() + PRESETS_ROW_Y + 22.0,
+            0.76,
+            RED_TEXT,
         );
     }
 
-    if let (Some(next), Some(reverse)) = (state.next_forward(), state.next_reverse())
-        && state.add_error.is_none()
-        && state.valid()
-    {
-        let label = format!("Next press goes to {next}   Reverse press goes to {reverse}");
-        right_text(draw, layout, &label, px + pw - pad, py + 198.0, 0.8, MUTED);
+    let count = state.presets.len();
+    if layout.scrolls(count) {
+        let left = layout.scroll_left();
+        let right = layout.scroll_right();
+        text_center(
+            draw,
+            layout,
+            "<",
+            left[0] + left[2] / 2.0,
+            left[1] + 5.0,
+            0.9,
+            if state.preset_scroll > 0 { TEXT } else { FAINT },
+        );
+        text_center(
+            draw,
+            layout,
+            ">",
+            right[0] + right[2] / 2.0,
+            right[1] + 5.0,
+            0.9,
+            if state.preset_scroll < count.saturating_sub(PRESET_SLOTS) {
+                TEXT
+            } else {
+                FAINT
+            },
+        );
     }
+
+    let slots = layout.visible_slots(count);
+    for slot in 0..slots {
+        let index = state.preset_scroll + slot;
+        if index >= count {
+            break;
+        }
+        let chip = layout.preset_chip(slot);
+        if slot > 0 {
+            text_center(
+                draw,
+                layout,
+                ">",
+                chip[0] - CHIP_GAP / 2.0,
+                chip[1] + 18.0,
+                0.85,
+                FAINT,
+            );
+        }
+        draw_preset_chip(draw, layout, state, chip, index, mouse);
+    }
+
+    if slots > 0
+        && let (Some(_), Some(target)) = (state.preset_drag, state.preset_drag_target)
+    {
+        let marker_x = if target <= state.preset_scroll {
+            layout.preset_chip(0)[0] - CHIP_GAP / 2.0
+        } else {
+            let last = state.preset_scroll + slots - 1;
+            if target > last {
+                let chip = layout.preset_chip(slots - 1);
+                chip[0] + chip[2] + CHIP_GAP / 2.0
+            } else {
+                let chip = layout.preset_chip(target - state.preset_scroll);
+                chip[0] - CHIP_GAP / 2.0
+            }
+        };
+        draw.fill(
+            layout.rect([marker_x - 1.0, layout.y() + PRESETS_ROW_Y + 7.0, 2.0, 38.0]),
+            ACCENT_DARK,
+        );
+    }
+
+    let plus = layout.plus_chip(count);
+    let hover = inside(plus, mouse);
+    card(
+        draw,
+        layout,
+        plus,
+        if hover || state.focus == Focus::Add {
+            CARD_HOVER
+        } else {
+            CARD
+        },
+        if hover || state.focus == Focus::Add {
+            ACCENT_DARK
+        } else {
+            CARD_BORDER
+        },
+        8.0,
+    );
+    plus_sign(
+        draw,
+        layout,
+        plus[0] + plus[2] / 2.0,
+        plus[1] + plus[3] / 2.0,
+        12.0,
+        if hover || state.focus == Focus::Add {
+            ACCENT_DARK
+        } else {
+            MUTED
+        },
+    );
 }
 
-fn draw_preset_card(
+fn draw_preset_chip(
     draw: &mut dyn DrawContext,
     layout: &Layout,
     state: &State,
+    chip: [f32; 4],
     index: usize,
-    slot: usize,
     mouse: [f32; 2],
 ) {
-    let card = preset_card_rect(layout, slot);
     let value = state.presets[index];
     let invalid = !(MIN_RENDER_DISTANCE..=MAX_RENDER_DISTANCE).contains(&value);
     let active = value == state.live_distance;
-    let border_color = if active {
-        GOLD
-    } else if invalid {
+    let hover = inside(chip, mouse);
+    let dragging = state.preset_drag == Some(index);
+    let border = if invalid {
         RED
+    } else if dragging || active {
+        ACCENT_DARK
+    } else if hover {
+        ACCENT
     } else {
-        BORDER
+        CARD_BORDER
     };
-    draw.fill(layout.rect(card), CARD);
-    border(draw, layout, card, border_color);
-    if active {
-        border(draw, layout, inset(card, 1.0), 0x66F0B43C);
-    }
-
-    text(
-        draw,
-        layout,
-        &(index + 1).to_string(),
-        card[0] + 8.0,
-        card[1] + 6.0,
-        0.75,
-        MUTED,
-    );
-    if active {
-        chip(
+    let fill = if active && !invalid {
+        ACCENT_SOFT
+    } else if dragging {
+        CARD_HOVER
+    } else {
+        CARD
+    };
+    card(draw, layout, chip, fill, border, 8.0);
+    if active && !invalid {
+        check(
             draw,
             layout,
-            card[0] + 8.0,
-            card[1] + 20.0,
-            "Active",
-            GOLD,
-            BG_DARK,
+            chip[0] + 11.0,
+            chip[1] + 11.0,
+            7.0,
+            ACCENT_DARK,
         );
     }
-    let remove = remove_rect(card);
-    small_button(draw, layout, remove, "x", mouse, true);
     text_center(
         draw,
         layout,
         &value.to_string(),
-        card[0] + card[2] / 2.0,
-        card[1] + 34.0,
-        3.05,
-        if invalid { RED } else { TEXT },
+        chip[0] + chip[2] / 2.0,
+        chip[1] + 18.0,
+        1.7,
+        if invalid { RED_TEXT } else { TEXT },
     );
-    let left = card_left_rect(card);
-    let right = card_right_rect(card);
-    small_button(draw, layout, left, "<", mouse, index > 0);
-    small_button(
+    let remove = remove_rect(chip);
+    let remove_hover = inside(remove, mouse);
+    if remove_hover && !dragging {
+        card(draw, layout, remove, CARD_HOVER, CARD_BORDER, 5.0);
+    }
+    cross(
         draw,
         layout,
-        right,
-        ">",
-        mouse,
-        index + 1 < state.presets.len(),
-    );
-}
-
-fn draw_add_card(
-    draw: &mut dyn DrawContext,
-    layout: &Layout,
-    state: &State,
-    mouse: [f32; 2],
-    millis: u64,
-) {
-    let card = add_card_rect(layout);
-    draw.fill(layout.rect(card), CARD);
-    border(draw, layout, card, BORDER);
-    text(
-        draw,
-        layout,
-        "Add a value",
-        card[0] + 12.0,
-        card[1] + 9.0,
-        0.85,
-        MUTED_LIGHT,
-    );
-    field(
-        draw,
-        layout,
-        FieldSpec {
-            rect: add_field_rect(layout),
-            value: &state.add_text,
-            placeholder: "2 to 128",
-            focused: state.focus == Focus::Add,
-            invalid: false,
-        },
-        millis,
-    );
-    button(
-        draw,
-        layout,
-        add_button_rect(layout),
-        "Add to end",
-        true,
-        true,
-        inside(add_button_rect(layout), mouse),
+        [
+            remove[0] + remove[2] / 2.0,
+            remove[1] + remove[3] / 2.0,
+            6.0,
+            6.0,
+        ],
+        1.2,
+        if remove_hover { RED_TEXT } else { MUTED },
     );
 }
 
-fn draw_shortcut(
-    draw: &mut dyn DrawContext,
-    layout: &Layout,
-    state: &State,
-    mouse: [f32; 2],
-    millis: u64,
-) {
-    let panel_rect = layout.shortcut();
-    panel(draw, layout, panel_rect);
-    let px = panel_rect[0];
-    let py = panel_rect[1];
-    let pw = panel_rect[2];
-    text(draw, layout, "Shortcut", px + 20.0, py + 16.0, 1.6, TEXT);
-
-    let key_label = display_key(&state.key_text);
-    keycap(
-        draw,
-        layout,
-        [px + 20.0, py + 54.0, 44.0, 44.0],
-        &key_label,
-        false,
-    );
+fn draw_keys(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mouse: [f32; 2]) {
+    let x = layout.content_x();
     text(
         draw,
         layout,
-        "Next preset",
-        px + 76.0,
-        py + 58.0,
-        0.95,
-        TEXT,
-    );
-    text(
-        draw,
-        layout,
-        &format!("Press {key_label}"),
-        px + 76.0,
-        py + 74.0,
-        0.75,
+        "Keys",
+        x,
+        layout.y() + KEYS_LABEL_Y,
+        0.9,
         MUTED,
     );
-
-    let modifier = modifier_name(state.reverse_modifier);
-    if let Some(modifier) = modifier {
-        keycap(
-            draw,
-            layout,
-            [px + 20.0, py + 110.0, 70.0, 40.0],
-            modifier,
-            false,
-        );
-        text_center(draw, layout, "+", px + 103.0, py + 120.0, 1.0, MUTED);
-        keycap(
-            draw,
-            layout,
-            [px + 116.0, py + 110.0, 44.0, 40.0],
-            &key_label,
-            false,
-        );
+    text(
+        draw,
+        layout,
+        "Cycle key",
+        x,
+        layout.y() + KEY_ROW1_Y + 2.0,
+        1.0,
+        TEXT,
+    );
+    if state.key_ok() {
         text(
             draw,
             layout,
-            "Previous preset",
-            px + 176.0,
-            py + 114.0,
-            0.95,
-            TEXT,
-        );
-        text(
-            draw,
-            layout,
-            &format!("Hold {modifier}, then press {key_label}"),
-            px + 176.0,
-            py + 130.0,
-            0.75,
+            "The key that steps through the presets.",
+            x,
+            layout.y() + KEY_ROW1_Y + 22.0,
+            0.76,
             MUTED,
         );
     } else {
         text(
             draw,
             layout,
-            "Previous preset",
-            px + 20.0,
-            py + 114.0,
-            0.95,
-            TEXT,
-        );
-        text(
-            draw,
-            layout,
-            "Turned off (reverse modifier: None)",
-            px + 20.0,
-            py + 130.0,
-            0.75,
-            MUTED,
+            "This binding is not valid.",
+            x,
+            layout.y() + KEY_ROW1_Y + 22.0,
+            0.76,
+            RED_TEXT,
         );
     }
-
-    let x = px + pw - 500.0;
-    text(draw, layout, "Cycle key", x, py + 48.0, 0.85, MUTED_LIGHT);
-    field(
-        draw,
-        layout,
-        FieldSpec {
-            rect: key_field_rect(layout),
-            value: &state.key_text,
-            placeholder: "",
-            focused: state.focus == Focus::Key,
-            invalid: !state.key_ok(),
-        },
-        millis,
-    );
-    button(
-        draw,
-        layout,
-        key_capture_rect(layout),
-        if state.capture_key {
-            "Press any key..."
-        } else {
-            "Press a key to set"
-        },
-        false,
-        true,
-        inside(key_capture_rect(layout), mouse),
-    );
-    text(
-        draw,
-        layout,
-        "One letter or digit, or a full key name like key.keyboard.j.",
-        x,
-        py + 98.0,
-        0.72,
-        MUTED,
-    );
+    draw_key_field(draw, layout, state, mouse);
 
     text(
         draw,
         layout,
         "Reverse modifier",
         x,
-        py + 112.0,
-        0.85,
-        MUTED_LIGHT,
+        layout.y() + KEY_ROW2_Y + 2.0,
+        1.0,
+        TEXT,
     );
-    for (index, label) in ["Shift", "Control", "Alt", "Super", "None"]
-        .into_iter()
-        .enumerate()
-    {
-        let rect = modifier_rect(layout, index);
+    text(
+        draw,
+        layout,
+        "Hold it with the cycle key to step backward.",
+        x,
+        layout.y() + KEY_ROW2_Y + 22.0,
+        0.76,
+        MUTED,
+    );
+    let track = layout.modifier_track();
+    fill_round_rect(draw, layout, track, 9.0, TRACK);
+    let labels = ["Shift", "Control", "Alt", "Super", "None"];
+    for (index, label) in labels.into_iter().enumerate() {
+        let rect = layout.modifier_rect(index);
         let selected = state.reverse_modifier == modifier_bits(index);
         let hover = inside(rect, mouse);
-        let fill = if selected {
-            GREEN
+        if selected {
+            fill_round_rect(draw, layout, rect, 6.0, ACCENT);
+            check(
+                draw,
+                layout,
+                rect[0] + 10.0,
+                rect[1] + rect[3] / 2.0,
+                6.0,
+                ACCENT_TEXT,
+            );
         } else if hover {
-            BORDER_LIGHT
-        } else {
-            CARD
-        };
-        draw.fill(layout.rect(rect), fill);
-        border(draw, layout, rect, if selected { GREEN } else { BORDER });
+            fill_round_rect(draw, layout, rect, 6.0, CARD_HOVER);
+        }
         text_center(
             draw,
             layout,
             label,
             rect[0] + rect[2] / 2.0,
-            rect[1] + 8.0,
+            rect[1] + 9.0,
             0.8,
-            if selected { BG } else { TEXT },
+            if selected { ACCENT_TEXT } else { TEXT },
         );
     }
-    text(
+}
+
+fn draw_key_field(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mouse: [f32; 2]) {
+    let rect = layout.key_field();
+    let hover = inside(rect, mouse);
+    let focused = state.capture_key || state.focus == Focus::Key;
+    let border = if focused {
+        ACCENT_DARK
+    } else if !state.key_ok() {
+        RED
+    } else if hover {
+        ACCENT
+    } else {
+        CARD_BORDER
+    };
+    let fill = if focused {
+        ACCENT_SOFT
+    } else if hover {
+        CARD_HOVER
+    } else {
+        CARD
+    };
+    card(draw, layout, rect, fill, border, 6.0);
+    let (label, size, color) = if state.capture_key {
+        ("Press a key".to_owned(), 0.66, ACCENT_TEXT)
+    } else {
+        let label = key_label(&state.key_text);
+        let size = if label.chars().count() > 3 { 0.72 } else { 1.0 };
+        (label, size, if state.key_ok() { TEXT } else { RED_TEXT })
+    };
+    text_center(
         draw,
         layout,
-        "Hold it with the cycle key to step backward. None turns reverse off.",
-        x,
-        py + 150.0,
-        0.72,
-        MUTED,
+        &label,
+        rect[0] + rect[2] / 2.0,
+        rect[1] + 9.0,
+        size,
+        color,
+    );
+}
+
+fn draw_divider(draw: &mut dyn DrawContext, layout: &Layout) {
+    draw.fill(
+        layout.rect([
+            layout.content_x(),
+            layout.y() + DIVIDER_Y,
+            layout.content_right() - layout.content_x(),
+            1.0,
+        ]),
+        HEADER_LINE,
     );
 }
 
@@ -1231,203 +1437,207 @@ fn draw_notification(
     mouse: [f32; 2],
     millis: u64,
 ) {
-    let panel_rect = layout.notify();
-    panel(draw, layout, panel_rect);
-    let px = panel_rect[0];
-    let py = panel_rect[1];
-    let pad = 20.0;
+    let x = layout.content_x();
     text(
         draw,
         layout,
-        "Change notification",
-        px + pad,
-        py + 16.0,
-        1.6,
-        TEXT,
-    );
-    let chip_x = px + pad + text_width(draw, "Change notification", 1.6) + 10.0;
-    chip(
-        draw,
-        layout,
-        chip_x,
-        py + 17.0,
-        "notify",
-        MUTED_LIGHT,
-        BG_DARK,
-    );
-    right_text(
-        draw,
-        layout,
-        "Show a message when the preset changes",
-        notify_toggle_rect(layout)[0] - 10.0,
-        py + 20.0,
-        0.75,
+        "Notification",
+        x,
+        layout.y() + NOTIFY_LABEL_Y,
+        0.9,
         MUTED,
     );
-    toggle(
+    text(
         draw,
         layout,
-        notify_toggle_rect(layout),
-        state.notify,
-        mouse,
+        "Show a message on change",
+        x,
+        layout.y() + NOTIFY_ROW1_Y + 2.0,
+        1.0,
+        TEXT,
     );
+    text(
+        draw,
+        layout,
+        "Show a message when the preset changes.",
+        x,
+        layout.y() + NOTIFY_ROW1_Y + 22.0,
+        0.76,
+        MUTED,
+    );
+    draw_toggle(draw, layout, state, mouse);
 
+    text(
+        draw,
+        layout,
+        "Style",
+        x,
+        layout.y() + NOTIFY_ROW2_Y + 2.0,
+        1.0,
+        if state.notify { TEXT } else { FAINT },
+    );
     text(
         draw,
         layout,
         if state.notify {
-            "A short message appears after each preset change."
+            "Where the message appears."
         } else {
-            "Notifications are off. The preset still changes, but nothing appears on screen."
+            "Turn notifications on to choose a style."
         },
-        px + pad,
-        py + 40.0,
-        0.8,
-        if state.notify { MUTED_LIGHT } else { MUTED },
+        x,
+        layout.y() + NOTIFY_ROW2_Y + 22.0,
+        0.76,
+        if state.notify { MUTED } else { FAINT },
     );
-
+    let track = layout.style_track();
+    fill_round_rect(draw, layout, track, 9.0, TRACK);
     let labels = ["Toast", "HUD", "Chat"];
-    let descriptions = ["Top right corner", "Above the hotbar", "In the chat window"];
-    for index in 0..3 {
-        let style = [NotifyStyle::Toast, NotifyStyle::Hud, NotifyStyle::Chat][index];
-        let rect = style_rect(layout, index);
+    for (index, style) in [NotifyStyle::Toast, NotifyStyle::Hud, NotifyStyle::Chat]
+        .into_iter()
+        .enumerate()
+    {
+        let rect = layout.style_rect(index);
         let selected = state.notify_style == style;
-        let enabled = state.notify;
-        let hover = enabled && inside(rect, mouse);
-        let border_color = if selected && enabled {
-            GREEN
+        let hover = state.notify && inside(rect, mouse);
+        if selected {
+            fill_round_rect(
+                draw,
+                layout,
+                rect,
+                6.0,
+                if state.notify { ACCENT } else { ACCENT_OFF },
+            );
+            check(
+                draw,
+                layout,
+                rect[0] + 10.0,
+                rect[1] + rect[3] / 2.0,
+                6.0,
+                if state.notify {
+                    ACCENT_TEXT
+                } else {
+                    ACCENT_OFF_TEXT
+                },
+            );
         } else if hover {
-            BORDER_LIGHT
-        } else {
-            BORDER
-        };
-        draw.fill(layout.rect(rect), CARD);
-        border(draw, layout, rect, border_color);
-        draw_style_preview(draw, layout, rect, style, enabled);
+            fill_round_rect(draw, layout, rect, 6.0, CARD_HOVER);
+        }
         text_center(
             draw,
             layout,
             labels[index],
             rect[0] + rect[2] / 2.0,
-            rect[1] + 68.0,
-            0.85,
-            if enabled { TEXT } else { MUTED },
-        );
-        text_center(
-            draw,
-            layout,
-            descriptions[index],
-            rect[0] + rect[2] / 2.0,
-            rect[1] + 82.0,
-            0.68,
-            if enabled { MUTED } else { FAINT },
+            rect[1] + 9.0,
+            0.8,
+            if !state.notify {
+                ACCENT_OFF_TEXT
+            } else if selected {
+                ACCENT_TEXT
+            } else {
+                TEXT
+            },
         );
     }
 
-    draw_duration(draw, layout, state, millis);
-}
-
-fn draw_style_preview(
-    draw: &mut dyn DrawContext,
-    layout: &Layout,
-    rect: [f32; 4],
-    style: NotifyStyle,
-    enabled: bool,
-) {
-    let color = if enabled { GREEN } else { FAINT };
-    let x = rect[0] + (rect[2] - 150.0) / 2.0;
-    match style {
-        NotifyStyle::Toast => {
-            let box_rect = [x + 78.0, rect[1] + 10.0, 58.0, 20.0];
-            draw.fill(layout.rect(box_rect), 0xCC0D0F12);
-            border(draw, layout, box_rect, BORDER);
-            draw.fill(
-                layout.rect([box_rect[0] + 5.0, box_rect[1] + 5.0, 10.0, 10.0]),
-                color,
-            );
-            draw.fill(
-                layout.rect([box_rect[0] + 20.0, box_rect[1] + 7.0, 30.0, 2.0]),
-                color,
-            );
-            draw.fill(
-                layout.rect([box_rect[0] + 20.0, box_rect[1] + 12.0, 22.0, 2.0]),
-                MUTED,
-            );
-        }
-        NotifyStyle::Hud => {
-            draw.fill(
-                layout.rect([x + 18.0, rect[1] + 32.0, 112.0, 12.0]),
-                0xCC0D0F12,
-            );
-            draw.fill(layout.rect([x + 26.0, rect[1] + 36.0, 96.0, 4.0]), color);
-        }
-        NotifyStyle::Chat => {
-            draw.fill(
-                layout.rect([x + 12.0, rect[1] + 24.0, 126.0, 20.0]),
-                0xCC0D0F12,
-            );
-            draw.fill(layout.rect([x + 18.0, rect[1] + 29.0, 72.0, 3.0]), color);
-            draw.fill(layout.rect([x + 18.0, rect[1] + 35.0, 102.0, 3.0]), MUTED);
-        }
-    }
-}
-
-fn draw_duration(draw: &mut dyn DrawContext, layout: &Layout, state: &State, millis: u64) {
-    let panel = layout.notify();
-    let x = panel[0] + panel[2] - 280.0;
-    let y = panel[1] + 62.0;
-    let w = 260.0;
-    let enabled = state.notify;
-    let label_color = if enabled { MUTED_LIGHT } else { MUTED };
-    text(draw, layout, "How long it stays", x, y, 0.85, label_color);
-    let milliseconds = strict_duration(&state.duration_text).unwrap_or(0);
-    let big = state.duration_text.trim();
-    let big = if big.is_empty() { "0" } else { big };
-    let color = if enabled {
-        if state.duration_ok() { TEXT } else { RED }
-    } else {
-        MUTED
-    };
-    text(draw, layout, big, x, y + 18.0, 2.4, color);
-    let big_width = text_width(draw, big, 2.4);
     text(
         draw,
         layout,
-        "ms",
-        x + big_width + 4.0,
-        y + 30.0,
-        0.85,
-        label_color,
+        "Duration",
+        x,
+        layout.y() + NOTIFY_ROW3_Y + 2.0,
+        1.0,
+        if state.notify { TEXT } else { FAINT },
     );
-    right_text(
+    if state.duration_ok() {
+        text(
+            draw,
+            layout,
+            "How long it stays on screen.",
+            x,
+            layout.y() + NOTIFY_ROW3_Y + 22.0,
+            0.76,
+            if state.notify { MUTED } else { FAINT },
+        );
+    } else {
+        text(
+            draw,
+            layout,
+            "Use a positive whole number.",
+            x,
+            layout.y() + NOTIFY_ROW3_Y + 22.0,
+            0.76,
+            RED_TEXT,
+        );
+    }
+    draw_duration(draw, layout, state, mouse, millis);
+}
+
+fn draw_toggle(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mouse: [f32; 2]) {
+    let rect = layout.notify_toggle();
+    let hover = inside(rect, mouse);
+    if state.notify {
+        fill_round_rect(
+            draw,
+            layout,
+            rect,
+            12.0,
+            if hover { ACCENT_HOVER } else { ACCENT },
+        );
+    } else {
+        fill_round_rect(draw, layout, rect, 12.0, TRACK);
+    }
+    let knob = if state.notify {
+        [rect[0] + rect[2] - 21.0, rect[1] + 3.0, 18.0, 18.0]
+    } else {
+        [rect[0] + 3.0, rect[1] + 3.0, 18.0, 18.0]
+    };
+    fill_round_rect(draw, layout, knob, 8.0, CARD);
+}
+
+fn draw_duration(
+    draw: &mut dyn DrawContext,
+    layout: &Layout,
+    state: &State,
+    mouse: [f32; 2],
+    millis: u64,
+) {
+    let slider = layout.slider();
+    let enabled = state.notify;
+    fill_round_rect(draw, layout, slider, 4.0, TRACK);
+    let milliseconds = strict_duration(&state.duration_text).unwrap_or(0);
+    let fraction = ((milliseconds.saturating_sub(500)) as f32 / 9_500.0).clamp(0.0, 1.0);
+    let filled = slider[2] * fraction;
+    if filled > 0.0 {
+        fill_round_rect(
+            draw,
+            layout,
+            [slider[0], slider[1], filled.max(6.0), slider[3]],
+            4.0,
+            if enabled { ACCENT } else { DOT_OFF },
+        );
+    }
+    for tick in [0.1579, 0.4737, 1.0] {
+        let tick_x = slider[0] + tick * slider[2];
+        draw.fill(
+            layout.rect([tick_x, slider[1], 1.0, slider[3]]),
+            if enabled { CARD } else { CARD_BORDER },
+        );
+    }
+    let handle = [
+        slider[0] + fraction * slider[2] - 5.0,
+        slider[1] - 5.0,
+        10.0,
+        18.0,
+    ];
+    fill_round_rect(
         draw,
         layout,
-        &format_duration(milliseconds),
-        x + w,
-        y + 24.0,
-        0.75,
-        label_color,
+        handle,
+        4.0,
+        if enabled { ACCENT_DARK } else { DOT_OFF },
     );
 
-    let track = slider_rect(layout);
-    draw.fill(
-        layout.rect(track),
-        if enabled { BORDER_LIGHT } else { BORDER },
-    );
-    let fraction = ((milliseconds.saturating_sub(500)) as f32 / 9_500.0).clamp(0.0, 1.0);
-    let handle_x = track[0] + fraction * track[2] - 4.0;
-    draw.fill(
-        layout.rect([handle_x, track[1] - 4.0, 8.0, 16.0]),
-        if enabled { GREEN } else { FAINT },
-    );
-    for (fraction, label) in [(0.1579, "2s"), (0.4737, "5s"), (1.0, "10s")] {
-        let tick_x = track[0] + fraction * track[2];
-        draw.fill(layout.rect([tick_x, track[1] + 12.0, 1.0, 4.0]), MUTED);
-        let label_x = tick_x - text_width(draw, label, 0.65) / 2.0;
-        text(draw, layout, label, label_x, track[1] + 18.0, 0.65, MUTED);
-    }
-
-    let field_rect = duration_field_rect(layout);
+    let field_rect = layout.duration_field();
     field(
         draw,
         layout,
@@ -1437,338 +1647,19 @@ fn draw_duration(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mil
             placeholder: "2000",
             focused: enabled && state.focus == Focus::Duration,
             invalid: enabled && !state.duration_ok(),
+            hover: enabled && inside(field_rect, mouse),
+            enabled,
+            suffix: Some("ms"),
+            size: 0.9,
         },
         millis,
-    );
-    text(
-        draw,
-        layout,
-        "Any whole number above 0.",
-        field_rect[0] + 110.0,
-        field_rect[1] + 8.0,
-        0.72,
-        label_color,
-    );
-}
-
-fn draw_preview(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
-    let preview = layout.preview();
-    text(draw, layout, "Preview", preview[0], 96.0, 1.3, TEXT);
-    draw.fill(layout.rect(preview), BG_DARK);
-    border(draw, layout, preview, BORDER);
-    let inner = inset(preview, 2.0);
-    draw.fill_gradient(
-        layout.rect([inner[0], inner[1], inner[2], inner[3] * 0.66]),
-        TEAL,
-        TEAL_LIGHT,
-    );
-    draw.fill(
-        layout.rect([
-            inner[0],
-            inner[1] + inner[3] * 0.62,
-            inner[2],
-            inner[3] * 0.38,
-        ]),
-        0xFF1B_3326,
-    );
-    draw.fill(
-        layout.rect([
-            inner[0],
-            inner[1] + inner[3] * 0.58,
-            inner[2],
-            inner[3] * 0.05,
-        ]),
-        TEAL_LINE,
-    );
-    draw.quad(
-        [
-            layout.point(inner[0] + 24.0, inner[1] + inner[3] * 0.58),
-            layout.point(inner[0] + 96.0, inner[1] + inner[3] * 0.42),
-            layout.point(inner[0] + 168.0, inner[1] + inner[3] * 0.58),
-            layout.point(inner[0] + 24.0, inner[1] + inner[3] * 0.58),
-        ],
-        TEAL_LIGHT,
-    );
-    draw.quad(
-        [
-            layout.point(inner[0] + 190.0, inner[1] + inner[3] * 0.58),
-            layout.point(inner[0] + 270.0, inner[1] + inner[3] * 0.38),
-            layout.point(inner[0] + 360.0, inner[1] + inner[3] * 0.58),
-            layout.point(inner[0] + 190.0, inner[1] + inner[3] * 0.58),
-        ],
-        TEAL_LIGHT,
-    );
-    draw.fill(
-        layout.rect([inner[0] + 310.0, inner[1] + 18.0, 10.0, 10.0]),
-        0xFFEC_E8DD,
-    );
-    for (tree_x, tree_h) in [(64.0, 22.0), (316.0, 26.0), (360.0, 18.0)] {
-        let base = inner[1] + inner[3] * 0.72;
-        draw.fill(
-            layout.rect([inner[0] + tree_x, base - tree_h, 8.0, tree_h]),
-            0xFF25_494B,
-        );
-        draw.fill(
-            layout.rect([inner[0] + tree_x - 6.0, base - tree_h - 8.0, 20.0, 12.0]),
-            0xFF1B_3B43,
-        );
-    }
-    let cx = inner[0] + inner[2] / 2.0;
-    let cy = inner[1] + inner[3] / 2.0;
-    draw.fill(layout.rect([cx - 1.0, cy - 6.0, 2.0, 12.0]), TEXT);
-    draw.fill(layout.rect([cx - 6.0, cy - 1.0, 12.0, 2.0]), TEXT);
-
-    if state.notify {
-        draw_preview_notice(draw, layout, state, inner);
-    }
-    let caption = if state.notify {
-        let duration = format_duration(strict_duration(&state.duration_text).unwrap_or(0));
-        match state.notify_style {
-            NotifyStyle::Toast => format!("A toast shows for {duration} after each change."),
-            NotifyStyle::Hud => format!("A HUD notice shows for {duration} after each change."),
-            NotifyStyle::Chat => "Chat adds a line to the chat after each change.".to_owned(),
-        }
-    } else {
-        "Notifications are off. The preset still changes.".to_owned()
-    };
-    text(draw, layout, &caption, preview[0], 310.0, 0.75, MUTED);
-}
-
-fn draw_preview_notice(
-    draw: &mut dyn DrawContext,
-    layout: &Layout,
-    state: &State,
-    inner: [f32; 4],
-) {
-    let value = if state.presets.contains(&state.live_distance) {
-        state.live_distance
-    } else {
-        state.presets.first().copied().unwrap_or(0)
-    };
-    let step = state
-        .presets
-        .iter()
-        .position(|preset| *preset == value)
-        .map_or(1, |index| index + 1);
-    let total = state.presets.len().max(1);
-    let enabled = state.notify;
-    let color = if enabled { GREEN } else { MUTED };
-    match state.notify_style {
-        NotifyStyle::Toast => {
-            let rect = [inner[0] + inner[2] - 160.0, inner[1] + 12.0, 146.0, 38.0];
-            draw.fill(layout.rect(rect), 0xEE0D0F12);
-            border(draw, layout, rect, BORDER);
-            draw.fill(
-                layout.rect([rect[0] + 9.0, rect[1] + 9.0, 18.0, 18.0]),
-                color,
-            );
-            text(
-                draw,
-                layout,
-                "Preset changed",
-                rect[0] + 34.0,
-                rect[1] + 7.0,
-                0.78,
-                TEXT,
-            );
-            text(
-                draw,
-                layout,
-                &format!("Step {step} of {total}"),
-                rect[0] + 34.0,
-                rect[1] + 22.0,
-                0.68,
-                MUTED_LIGHT,
-            );
-        }
-        NotifyStyle::Hud => {
-            let rect = [
-                inner[0] + inner[2] / 2.0 - 80.0,
-                inner[1] + inner[3] - 44.0,
-                160.0,
-                18.0,
-            ];
-            draw.fill(layout.rect(rect), 0xCC0D0F12);
-            text_center(
-                draw,
-                layout,
-                &format!("Preset changed to {value}"),
-                rect[0] + rect[2] / 2.0,
-                rect[1] + 6.0,
-                0.68,
-                TEXT,
-            );
-        }
-        NotifyStyle::Chat => {
-            let rect = [inner[0] + 12.0, inner[1] + inner[3] - 46.0, 214.0, 18.0];
-            draw.fill(layout.rect(rect), 0xCC0D0F12);
-            text(
-                draw,
-                layout,
-                &format!("Preset changed to {value}"),
-                rect[0] + 7.0,
-                rect[1] + 6.0,
-                0.68,
-                TEXT,
-            );
-        }
-    }
-}
-
-fn draw_cycle(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
-    let panel_rect = layout.cycle();
-    panel(draw, layout, panel_rect);
-    let px = panel_rect[0];
-    let py = panel_rect[1];
-    text(draw, layout, "Cycle order", px + 20.0, py + 14.0, 1.3, TEXT);
-    let key = display_key(&state.key_text);
-    text(
-        draw,
-        layout,
-        &format!("Press {key}"),
-        px + 20.0,
-        py + 42.0,
-        0.8,
-        MUTED_LIGHT,
-    );
-    draw_sequence(draw, layout, state, px + 102.0, py + 42.0, true);
-    if let Some(modifier) = modifier_name(state.reverse_modifier) {
-        text(
-            draw,
-            layout,
-            &format!("{modifier} + {key}"),
-            px + 20.0,
-            py + 70.0,
-            0.8,
-            MUTED_LIGHT,
-        );
-        draw_sequence(draw, layout, state, px + 102.0, py + 70.0, false);
-    } else {
-        text(
-            draw,
-            layout,
-            "Reverse off",
-            px + 20.0,
-            py + 70.0,
-            0.8,
-            MUTED,
-        );
-    }
-}
-
-fn draw_sequence(
-    draw: &mut dyn DrawContext,
-    layout: &Layout,
-    state: &State,
-    mut x: f32,
-    y: f32,
-    forward: bool,
-) {
-    if state.presets.is_empty() {
-        text(draw, layout, "No presets", x, y, 0.8, MUTED);
-        return;
-    }
-    let start = if state.presets.contains(&state.live_distance) {
-        state.live_distance
-    } else {
-        state.presets[0]
-    };
-    let mut value = start;
-    for index in 0..4 {
-        let label = value.to_string();
-        text(
-            draw,
-            layout,
-            &label,
-            x,
-            y,
-            1.25,
-            if index == 0 { GOLD } else { GREEN },
-        );
-        x += text_width(draw, &label, 1.25) + 5.0;
-        if index < 3 {
-            text(draw, layout, ">", x, y + 1.0, 0.8, MUTED);
-            x += text_width(draw, ">", 0.8) + 5.0;
-        }
-        value = crate::cycle::next_preset(value, &state.presets, forward);
-    }
-}
-
-fn draw_saved(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
-    let panel_rect = layout.saved();
-    panel(draw, layout, panel_rect);
-    let px = panel_rect[0];
-    let py = panel_rect[1];
-    let pw = panel_rect[2];
-    text(
-        draw,
-        layout,
-        "Saved values",
-        px + 20.0,
-        py + 14.0,
-        1.3,
-        TEXT,
-    );
-
-    let presets = format!(
-        "presets = [{}]",
-        state
-            .presets
-            .iter()
-            .map(i32::to_string)
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-    let modifier = modifier_name(state.reverse_modifier).unwrap_or("");
-    let notify = state.notify;
-    let duration = state.duration_text.as_str();
-    let lines = [
-        (presets, state.presets_ok()),
-        (format!("key = \"{}\"", state.key_text), state.key_ok()),
-        (format!("reverse_modifier = \"{modifier}\""), true),
-        (format!("notify = {notify}"), true),
-        (
-            format!("notify_style = \"{}\"", style_name(state.notify_style)),
-            true,
-        ),
-        (
-            format!("notify_duration_ms = {duration}"),
-            state.duration_ok(),
-        ),
-    ];
-
-    for (index, (line, ok)) in lines.into_iter().enumerate() {
-        let y = py + 42.0 + index as f32 * 25.0;
-        let shown = elide(draw, &line, 330.0, 0.82);
-        text(
-            draw,
-            layout,
-            &shown,
-            px + 20.0,
-            y,
-            0.82,
-            if ok { TEXT } else { RED },
-        );
-        if ok {
-            text(draw, layout, "OK", px + pw - 38.0, y, 0.75, GREEN);
-        } else {
-            text(draw, layout, "X", px + pw - 32.0, y, 0.8, RED);
-        }
-    }
-    text(
-        draw,
-        layout,
-        "config/render-distance-cycler.txt",
-        px + 20.0,
-        py + 200.0,
-        0.72,
-        MUTED,
     );
 }
 
 fn draw_footer(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mouse: [f32; 2]) {
-    let (text_value, color) = match &state.status {
-        Status::Failed(error) => (format!("Could not save: {error}"), RED),
+    draw.fill(layout.rect(layout.footer_line()), HEADER_LINE);
+    let (message, color) = match &state.status {
+        Status::Failed(error) => (format!("Could not save: {error}"), RED_TEXT),
         _ if !state.valid() => (
             format!(
                 "Fix {} {} to save",
@@ -1779,228 +1670,312 @@ fn draw_footer(draw: &mut dyn DrawContext, layout: &Layout, state: &State, mouse
                     "issues"
                 }
             ),
-            RED,
+            RED_TEXT,
         ),
-        _ if state.dirty() => ("Unsaved changes".to_owned(), GOLD),
-        Status::Saved | Status::Idle => ("All changes saved".to_owned(), GREEN),
+        _ if state.dirty() => ("Unsaved changes".to_owned(), AMBER_TEXT),
+        Status::Saved | Status::Idle => ("All changes saved".to_owned(), GREEN_TEXT),
     };
-    dot(draw, layout, 24.0, 692.0, color);
-    let status = elide(draw, &text_value, layout.right_x() - 48.0, 0.9);
-    text(draw, layout, &status, 36.0, 686.0, 0.9, color);
-    button(
+    draw.fill(
+        layout.rect([layout.content_x(), layout.y() + FOOTER_Y + 13.0, 6.0, 6.0]),
+        color,
+    );
+    let max = layout.reset()[0] - (layout.content_x() + 16.0) - 16.0;
+    let shown = elide(draw, &message, max, 0.8);
+    text(
         draw,
         layout,
-        reset_rect(layout),
-        "Reset to defaults",
-        false,
-        true,
-        inside(reset_rect(layout), mouse),
+        &shown,
+        layout.content_x() + 16.0,
+        layout.y() + FOOTER_Y + 10.0,
+        0.8,
+        color,
     );
     button(
         draw,
         layout,
-        save_rect(layout),
+        layout.reset(),
+        "Reset",
+        false,
+        true,
+        inside(layout.reset(), mouse),
+    );
+    button(
+        draw,
+        layout,
+        layout.save(),
         "Save changes",
         true,
         state.valid(),
-        inside(save_rect(layout), mouse),
+        inside(layout.save(), mouse),
     );
 }
 
-fn preset_card_rect(layout: &Layout, slot: usize) -> [f32; 4] {
-    let panel = layout.presets();
-    let pad = 20.0;
-    let gap = 12.0;
-    let width = (panel[2] - pad * 2.0 - gap * 3.0) / 4.0;
-    [
-        panel[0] + pad + slot as f32 * (width + gap),
-        panel[1] + 58.0,
-        width,
-        92.0,
-    ]
-}
-
-fn add_card_rect(layout: &Layout) -> [f32; 4] {
-    preset_card_rect(layout, 3)
-}
-
-fn add_field_rect(layout: &Layout) -> [f32; 4] {
-    let card = add_card_rect(layout);
-    [card[0] + 12.0, card[1] + 30.0, card[2] - 24.0, 26.0]
-}
-
-fn add_button_rect(layout: &Layout) -> [f32; 4] {
-    let card = add_card_rect(layout);
-    [card[0] + 12.0, card[1] + 62.0, card[2] - 24.0, 22.0]
-}
-
-fn remove_rect(card: [f32; 4]) -> [f32; 4] {
-    [card[0] + card[2] - 22.0, card[1] + 6.0, 16.0, 16.0]
-}
-
-fn card_left_rect(card: [f32; 4]) -> [f32; 4] {
-    [card[0] + 8.0, card[1] + card[3] - 24.0, 18.0, 18.0]
-}
-
-fn card_right_rect(card: [f32; 4]) -> [f32; 4] {
-    [
-        card[0] + card[2] - 26.0,
-        card[1] + card[3] - 24.0,
-        18.0,
-        18.0,
-    ]
-}
-
-fn scroll_left_rect(layout: &Layout) -> [f32; 4] {
-    let panel = layout.presets();
-    [panel[0] + panel[2] - 54.0, panel[1] + 14.0, 18.0, 18.0]
-}
-
-fn scroll_right_rect(layout: &Layout) -> [f32; 4] {
-    let panel = layout.presets();
-    [panel[0] + panel[2] - 30.0, panel[1] + 14.0, 18.0, 18.0]
-}
-
-fn key_field_rect(layout: &Layout) -> [f32; 4] {
-    let panel = layout.shortcut();
-    [panel[0] + panel[2] - 500.0, panel[1] + 64.0, 220.0, 28.0]
-}
-
-fn key_capture_rect(layout: &Layout) -> [f32; 4] {
-    let panel = layout.shortcut();
-    [panel[0] + panel[2] - 270.0, panel[1] + 64.0, 200.0, 28.0]
-}
-
-fn modifier_rect(layout: &Layout, index: usize) -> [f32; 4] {
-    let widths = [64.0, 80.0, 48.0, 64.0, 56.0];
-    let panel = layout.shortcut();
-    let x = panel[0] + panel[2] - 500.0 + widths[..index].iter().sum::<f32>() + index as f32 * 6.0;
-    [x, panel[1] + 126.0, widths[index], 24.0]
-}
-
-fn modifier_bits(index: usize) -> Option<u32> {
-    match index {
-        0 => Some(1),
-        1 => Some(2),
-        2 => Some(4),
-        3 => Some(8),
-        _ => None,
-    }
-}
-
-fn notify_toggle_rect(layout: &Layout) -> [f32; 4] {
-    let panel = layout.notify();
-    [panel[0] + panel[2] - 64.0, panel[1] + 14.0, 44.0, 22.0]
-}
-
-fn style_rect(layout: &Layout, index: usize) -> [f32; 4] {
-    let panel = layout.notify();
-    let duration_x = panel[0] + panel[2] - 280.0;
-    let cards_w = duration_x - 20.0 - (panel[0] + 20.0);
-    let gap = 12.0;
-    let width = (cards_w - gap * 2.0) / 3.0;
-    [
-        panel[0] + 20.0 + index as f32 * (width + gap),
-        panel[1] + 62.0,
-        width,
-        90.0,
-    ]
-}
-
-fn slider_rect(layout: &Layout) -> [f32; 4] {
-    let panel = layout.notify();
-    [panel[0] + panel[2] - 280.0, panel[1] + 110.0, 260.0, 8.0]
-}
-
-fn duration_field_rect(layout: &Layout) -> [f32; 4] {
-    let panel = layout.notify();
-    [panel[0] + panel[2] - 280.0, panel[1] + 136.0, 100.0, 24.0]
-}
-
-fn reset_rect(layout: &Layout) -> [f32; 4] {
-    [layout.vw - MARGIN - 160.0 - GAP - 160.0, 678.0, 160.0, 36.0]
-}
-
-fn save_rect(layout: &Layout) -> [f32; 4] {
-    [layout.vw - MARGIN - 160.0, 678.0, 160.0, 36.0]
-}
-
-fn panel(draw: &mut dyn DrawContext, layout: &Layout, rect: [f32; 4]) {
-    draw.fill(layout.rect(rect), PANEL);
-    border(draw, layout, rect, BORDER);
-}
-
-fn border(draw: &mut dyn DrawContext, layout: &Layout, rect: [f32; 4], color: u32) {
-    draw.fill(layout.rect([rect[0], rect[1], rect[2], 1.0]), color);
-    draw.fill(
-        layout.rect([rect[0], rect[1] + rect[3] - 1.0, rect[2], 1.0]),
-        color,
-    );
-    draw.fill(layout.rect([rect[0], rect[1], 1.0, rect[3]]), color);
-    draw.fill(
-        layout.rect([rect[0] + rect[2] - 1.0, rect[1], 1.0, rect[3]]),
-        color,
-    );
-}
-
-fn inset(rect: [f32; 4], amount: f32) -> [f32; 4] {
-    [
-        rect[0] + amount,
-        rect[1] + amount,
-        rect[2] - amount * 2.0,
-        rect[3] - amount * 2.0,
-    ]
-}
-
-fn chip(
+fn draw_add_popover(
     draw: &mut dyn DrawContext,
     layout: &Layout,
-    x: f32,
-    y: f32,
-    label: &str,
-    color: u32,
-    fill: u32,
+    state: &State,
+    mouse: [f32; 2],
+    millis: u64,
 ) {
-    let width = text_width(draw, label, 0.7) + 12.0;
-    draw.fill(layout.rect([x, y, width, 15.0]), fill);
-    border(draw, layout, [x, y, width, 15.0], BORDER);
-    text(draw, layout, label, x + 6.0, y + 3.5, 0.7, color);
-}
-
-fn keycap(draw: &mut dyn DrawContext, layout: &Layout, rect: [f32; 4], label: &str, active: bool) {
-    draw.fill(layout.rect(rect), CARD);
-    border(draw, layout, rect, if active { GOLD } else { BORDER_LIGHT });
-    text_center(
+    let popover = layout.add_popover(state.presets.len());
+    card(
         draw,
         layout,
-        label,
-        rect[0] + rect[2] / 2.0,
-        rect[1] + rect[3] / 2.0 - 4.0,
-        if label.chars().count() > 2 { 0.7 } else { 1.3 },
+        popover,
+        CARD,
+        if state.add_error.is_some() {
+            RED
+        } else {
+            CARD_BORDER
+        },
+        8.0,
+    );
+    text(
+        draw,
+        layout,
+        "New preset",
+        popover[0] + 12.0,
+        popover[1] + 10.0,
+        0.9,
         TEXT,
+    );
+    let field_rect = add_field_rect(layout, state.presets.len());
+    field(
+        draw,
+        layout,
+        FieldSpec {
+            rect: field_rect,
+            value: &state.add_text,
+            placeholder: "2 to 128",
+            focused: true,
+            invalid: state.add_error.is_some(),
+            hover: false,
+            enabled: true,
+            suffix: None,
+            size: 0.82,
+        },
+        millis,
+    );
+    if let Some(error) = state.add_error.as_deref() {
+        text(
+            draw,
+            layout,
+            error,
+            popover[0] + 12.0,
+            popover[1] + 66.0,
+            0.68,
+            RED_TEXT,
+        );
+    } else {
+        text(
+            draw,
+            layout,
+            "Press Enter to add.",
+            popover[0] + 12.0,
+            popover[1] + 66.0,
+            0.68,
+            MUTED,
+        );
+    }
+    button(
+        draw,
+        layout,
+        cancel_button_rect(layout, state.presets.len()),
+        "Cancel",
+        false,
+        true,
+        inside(cancel_button_rect(layout, state.presets.len()), mouse),
+    );
+    button(
+        draw,
+        layout,
+        add_button_rect(layout, state.presets.len()),
+        "Add",
+        true,
+        true,
+        inside(add_button_rect(layout, state.presets.len()), mouse),
     );
 }
 
-fn small_button(
+fn add_field_rect(layout: &Layout, count: usize) -> [f32; 4] {
+    let popover = layout.add_popover(count);
+    [
+        popover[0] + 12.0,
+        popover[1] + 32.0,
+        popover[2] - 24.0,
+        30.0,
+    ]
+}
+
+fn add_button_rect(layout: &Layout, count: usize) -> [f32; 4] {
+    let popover = layout.add_popover(count);
+    [
+        popover[0] + popover[2] - 80.0,
+        popover[1] + 90.0,
+        68.0,
+        28.0,
+    ]
+}
+
+fn cancel_button_rect(layout: &Layout, count: usize) -> [f32; 4] {
+    let add = add_button_rect(layout, count);
+    [add[0] - 8.0 - 68.0, add[1], 68.0, 28.0]
+}
+
+fn remove_rect(chip: [f32; 4]) -> [f32; 4] {
+    [chip[0] + chip[2] - 22.0, chip[1] + 2.0, 18.0, 18.0]
+}
+
+fn move_preset(presets: &mut Vec<i32>, from: usize, to: usize) {
+    if from >= presets.len() || to > presets.len() {
+        return;
+    }
+    let value = presets.remove(from);
+    let insert = if from < to { to - 1 } else { to };
+    presets.insert(insert.min(presets.len()), value);
+}
+
+fn presets_problem(presets: &[i32]) -> Option<&'static str> {
+    if presets.len() < 2 {
+        return Some("Add at least two values.");
+    }
+    for (index, value) in presets.iter().enumerate() {
+        if !(MIN_RENDER_DISTANCE..=MAX_RENDER_DISTANCE).contains(value) {
+            return Some("Each value must be 2 to 128.");
+        }
+        if presets[..index].contains(value) {
+            return Some("Values must be distinct.");
+        }
+    }
+    None
+}
+
+fn close_add(state: &mut State) {
+    state.add_text.clear();
+    state.add_error = None;
+    state.focus = Focus::None;
+}
+
+fn card(
     draw: &mut dyn DrawContext,
     layout: &Layout,
     rect: [f32; 4],
-    label: &str,
-    mouse: [f32; 2],
-    enabled: bool,
+    fill: u32,
+    border: u32,
+    radius: f32,
 ) {
-    let hover = enabled && inside(rect, mouse);
-    draw.fill(layout.rect(rect), if hover { BORDER_LIGHT } else { CARD });
-    border(draw, layout, rect, BORDER);
-    text_center(
+    fill_round_rect(draw, layout, rect, radius, border);
+    fill_round_rect(
         draw,
         layout,
-        label,
-        rect[0] + rect[2] / 2.0,
-        rect[1] + rect[3] / 2.0 - 4.0,
-        0.85,
-        if enabled { TEXT } else { MUTED },
+        inset(rect, 1.0),
+        (radius - 1.0).max(0.0),
+        fill,
     );
+}
+
+fn fill_round_rect(
+    draw: &mut dyn DrawContext,
+    layout: &Layout,
+    rect: [f32; 4],
+    radius: f32,
+    color: u32,
+) {
+    let r = radius.min(rect[2] / 2.0).min(rect[3] / 2.0).max(0.0);
+    if r < 0.5 {
+        draw.fill(layout.rect(rect), color);
+        return;
+    }
+    let x = rect[0];
+    let y = rect[1];
+    let w = rect[2];
+    let h = rect[3];
+    draw.fill(layout.rect([x, y + r, w, h - r * 2.0]), color);
+    let steps = r.ceil() as usize;
+    for step in 0..steps {
+        let dy = step as f32;
+        let offset = r - (r * r - (r - dy) * (r - dy)).max(0.0).sqrt();
+        draw.fill(
+            layout.rect([x + offset, y + dy, w - offset * 2.0, 1.0]),
+            color,
+        );
+        draw.fill(
+            layout.rect([x + offset, y + h - 1.0 - dy, w - offset * 2.0, 1.0]),
+            color,
+        );
+    }
+}
+
+fn line_quad(
+    draw: &mut dyn DrawContext,
+    layout: &Layout,
+    a: [f32; 2],
+    b: [f32; 2],
+    thickness: f32,
+    color: u32,
+) {
+    let dx = b[0] - a[0];
+    let dy = b[1] - a[1];
+    let length = (dx * dx + dy * dy).sqrt().max(0.001);
+    let nx = -dy / length * thickness / 2.0;
+    let ny = dx / length * thickness / 2.0;
+    draw.quad(
+        [
+            layout.point(a[0] + nx, a[1] + ny),
+            layout.point(b[0] + nx, b[1] + ny),
+            layout.point(b[0] - nx, b[1] - ny),
+            layout.point(a[0] - nx, a[1] - ny),
+        ],
+        color,
+    );
+}
+
+fn cross(draw: &mut dyn DrawContext, layout: &Layout, cross: [f32; 4], thickness: f32, color: u32) {
+    let cx = cross[0];
+    let cy = cross[1];
+    let half = cross[2] / 2.0;
+    line_quad(
+        draw,
+        layout,
+        [cx - half, cy - half],
+        [cx + half, cy + half],
+        thickness,
+        color,
+    );
+    line_quad(
+        draw,
+        layout,
+        [cx + half, cy - half],
+        [cx - half, cy + half],
+        thickness,
+        color,
+    );
+}
+
+fn check(draw: &mut dyn DrawContext, layout: &Layout, cx: f32, cy: f32, size: f32, color: u32) {
+    let half = size / 2.0;
+    line_quad(
+        draw,
+        layout,
+        [cx - half, cy],
+        [cx - half * 0.15, cy + half * 0.7],
+        1.2,
+        color,
+    );
+    line_quad(
+        draw,
+        layout,
+        [cx - half * 0.15, cy + half * 0.7],
+        [cx + half, cy - half * 0.7],
+        1.2,
+        color,
+    );
+}
+
+fn plus_sign(draw: &mut dyn DrawContext, layout: &Layout, cx: f32, cy: f32, size: f32, color: u32) {
+    let half = size / 2.0;
+    draw.fill(layout.rect([cx - half, cy - 1.0, size, 2.0]), color);
+    draw.fill(layout.rect([cx - 1.0, cy - half, 2.0, size]), color);
 }
 
 fn button(
@@ -2013,40 +1988,36 @@ fn button(
     hover: bool,
 ) {
     let fill = if !enabled {
-        PANEL
+        TRACK
     } else if primary {
-        if hover { GREEN_DARK } else { GREEN }
+        if hover { ACCENT_HOVER } else { ACCENT }
     } else if hover {
-        BORDER_LIGHT
+        CARD_HOVER
     } else {
-        PANEL
+        CARD
     };
-    let fg = if !enabled {
-        MUTED
+    let border = if !enabled {
+        CARD_BORDER
     } else if primary {
-        BG
+        ACCENT
     } else {
-        TEXT
+        CARD_BORDER
     };
-    draw.fill(layout.rect(rect), fill);
-    border(
-        draw,
-        layout,
-        rect,
-        if enabled && primary {
-            GREEN
-        } else {
-            BORDER_LIGHT
-        },
-    );
+    card(draw, layout, rect, fill, border, 6.0);
     text_center(
         draw,
         layout,
         label,
         rect[0] + rect[2] / 2.0,
         rect[1] + rect[3] / 2.0 - 4.0,
-        0.9,
-        fg,
+        0.82,
+        if !enabled {
+            MUTED
+        } else if primary {
+            ACCENT_TEXT
+        } else {
+            TEXT
+        },
     );
 }
 
@@ -2056,6 +2027,10 @@ struct FieldSpec<'a> {
     placeholder: &'a str,
     focused: bool,
     invalid: bool,
+    hover: bool,
+    enabled: bool,
+    suffix: Option<&'a str>,
+    size: f32,
 }
 
 fn field(draw: &mut dyn DrawContext, layout: &Layout, spec: FieldSpec<'_>, millis: u64) {
@@ -2065,30 +2040,43 @@ fn field(draw: &mut dyn DrawContext, layout: &Layout, spec: FieldSpec<'_>, milli
         placeholder,
         focused,
         invalid,
+        hover,
+        enabled,
+        suffix,
+        size,
     } = spec;
-    draw.fill(layout.rect(rect), CARD);
-    border(
-        draw,
-        layout,
-        rect,
-        if invalid {
-            RED
-        } else if focused {
-            GREEN
-        } else {
-            BORDER_LIGHT
-        },
-    );
-    let max = rect[2] - 16.0;
-    let shown = elide(draw, value, max, 0.82);
+    let border = if invalid {
+        RED
+    } else if focused && enabled {
+        ACCENT_DARK
+    } else if hover && enabled {
+        ACCENT
+    } else {
+        CARD_BORDER
+    };
+    let fill = if !enabled {
+        TRACK
+    } else if invalid {
+        CARD
+    } else if focused {
+        ACCENT_SOFT
+    } else if hover {
+        CARD_HOVER
+    } else {
+        CARD
+    };
+    card(draw, layout, rect, fill, border, 6.0);
+    let suffix_w = suffix.map_or(0.0, |text| text_width(draw, text, 0.68) + 6.0);
+    let max = rect[2] - 16.0 - suffix_w;
+    let shown = elide(draw, value, max, size);
     if value.is_empty() && !focused {
         text(
             draw,
             layout,
             placeholder,
             rect[0] + 8.0,
-            rect[1] + 8.0,
-            0.82,
+            rect[1] + 10.0,
+            size,
             MUTED,
         );
     } else {
@@ -2097,46 +2085,35 @@ fn field(draw: &mut dyn DrawContext, layout: &Layout, spec: FieldSpec<'_>, milli
             layout,
             &shown,
             rect[0] + 8.0,
-            rect[1] + 8.0,
-            0.82,
-            if invalid { RED } else { TEXT },
+            rect[1] + 10.0,
+            size,
+            if !enabled {
+                MUTED
+            } else if invalid {
+                RED_TEXT
+            } else {
+                TEXT
+            },
         );
     }
-    if focused && (millis / 500).is_multiple_of(2) {
-        let cursor_x = rect[0] + 8.0 + text_width(draw, &shown, 0.82);
+    if let Some(suffix) = suffix {
+        right_text(
+            draw,
+            layout,
+            suffix,
+            rect[0] + rect[2] - 8.0,
+            rect[1] + 11.0,
+            0.68,
+            if enabled { MUTED } else { FAINT },
+        );
+    }
+    if focused && enabled && (millis / 500).is_multiple_of(2) {
+        let cursor_x = rect[0] + 8.0 + text_width(draw, &shown, size);
         draw.fill(
-            layout.rect([cursor_x, rect[1] + 6.0, 1.0, rect[3] - 12.0]),
-            GREEN,
+            layout.rect([cursor_x, rect[1] + 8.0, 1.0, rect[3] - 16.0]),
+            ACCENT_DARK,
         );
     }
-}
-
-fn toggle(draw: &mut dyn DrawContext, layout: &Layout, rect: [f32; 4], on: bool, mouse: [f32; 2]) {
-    let hover = inside(rect, mouse);
-    draw.fill(
-        layout.rect(rect),
-        if on {
-            if hover { GREEN_DARK } else { GREEN }
-        } else if hover {
-            BORDER_LIGHT
-        } else {
-            CARD
-        },
-    );
-    border(draw, layout, rect, if on { GREEN } else { BORDER_LIGHT });
-    let knob_x = if on {
-        rect[0] + rect[2] - 20.0
-    } else {
-        rect[0] + 2.0
-    };
-    draw.fill(
-        layout.rect([knob_x, rect[1] + 2.0, 18.0, rect[3] - 4.0]),
-        if on { BG } else { FAINT },
-    );
-}
-
-fn dot(draw: &mut dyn DrawContext, layout: &Layout, x: f32, y: f32, color: u32) {
-    draw.fill(layout.rect([x, y, 7.0, 7.0]), color);
 }
 
 fn text(
@@ -2216,6 +2193,15 @@ fn inside(rect: [f32; 4], point: [f32; 2]) -> bool {
         && point[1] < rect[1] + rect[3]
 }
 
+fn inset(rect: [f32; 4], amount: f32) -> [f32; 4] {
+    [
+        rect[0] + amount,
+        rect[1] + amount,
+        rect[2] - amount * 2.0,
+        rect[3] - amount * 2.0,
+    ]
+}
+
 fn display_key(key: &str) -> String {
     if let Some(rest) = key.strip_prefix("key.keyboard.")
         && rest.chars().count() == 1
@@ -2223,6 +2209,15 @@ fn display_key(key: &str) -> String {
         return rest.to_ascii_uppercase();
     }
     key.to_owned()
+}
+
+fn key_label(key: &str) -> String {
+    let rest = key.strip_prefix("key.keyboard.").unwrap_or(key);
+    if rest.chars().all(|c| c.is_ascii_alphanumeric()) {
+        rest.to_ascii_uppercase()
+    } else {
+        rest.replace(['.', '_'], " ")
+    }
 }
 
 fn is_modifier_key(key: &str) -> bool {
@@ -2237,6 +2232,16 @@ fn is_modifier_key(key: &str) -> bool {
             | "left.super"
             | "right.super"
     )
+}
+
+fn modifier_bits(index: usize) -> Option<u32> {
+    match index {
+        0 => Some(1),
+        1 => Some(2),
+        2 => Some(4),
+        3 => Some(8),
+        _ => None,
+    }
 }
 
 fn modifier_name(bits: Option<u32>) -> Option<&'static str> {
@@ -2279,73 +2284,124 @@ mod tests {
     }
 
     #[test]
-    fn wide_layout_fills_height_and_width() {
-        let layout = Layout::new([1600.0, 720.0]);
-        assert_close(layout.scale, 1.0);
-        assert_close(layout.vw, 1600.0);
-        assert_close(layout.left_w(), 1120.0);
-        assert_close(layout.right_x(), 1160.0);
-        let panels = [
-            layout.presets(),
-            layout.shortcut(),
-            layout.notify(),
-            layout.preview(),
-            layout.cycle(),
-            layout.saved(),
-        ];
-        for rect in panels {
-            assert!(rect[0] >= MARGIN);
-            assert!(rect[0] + rect[2] <= layout.vw - MARGIN + 0.001);
-            assert!(rect[1] + rect[3] <= VH);
+    fn window_is_centered_and_inside_the_view() {
+        for size in [[1280.0, 720.0], [1920.0, 1080.0], [1600.0, 720.0]] {
+            let layout = Layout::new(size);
+            let window = layout.window();
+            let vw = size[0] / layout.scale;
+            assert_close(window[0], (vw - WINDOW_W) / 2.0);
+            assert_close(window[1], (VH - WINDOW_H) / 2.0);
+            assert_close(window[2], WINDOW_W);
+            assert_close(window[3], WINDOW_H);
+            assert!(window[0] >= 0.0);
+            assert!(window[1] >= 0.0);
+            assert!(window[0] + window[2] <= vw + 0.001);
+            assert!(window[1] + window[3] <= VH + 0.001);
         }
-    }
-
-    #[test]
-    fn base_layout_keeps_the_design_width() {
-        let layout = Layout::new([1280.0, 720.0]);
-        assert_close(layout.scale, 1.0);
-        assert_close(layout.vw, 1280.0);
-        assert_close(layout.left_w(), 800.0);
-        assert_close(layout.right_x(), 840.0);
-        assert_close(layout.oy, 0.0);
     }
 
     #[test]
     fn narrow_layout_scales_to_width_and_centers() {
         let layout = Layout::new([720.0, 720.0]);
         assert_close(layout.scale, 720.0 / 1280.0);
-        assert_close(layout.vw, 1280.0);
-        assert_close(layout.left_w(), 800.0);
         assert_close(layout.oy, (720.0 - 720.0 * (720.0 / 1280.0)) / 2.0);
+        assert_close(layout.window()[0], 140.0);
     }
 
     #[test]
-    fn preset_cards_fill_the_panel() {
-        for width in [1280.0, 1600.0, 1920.0] {
-            let layout = Layout::new([width, 720.0]);
-            let panel = layout.presets();
-            let first = preset_card_rect(&layout, 0);
-            let last = preset_card_rect(&layout, 3);
-            assert_close(first[0], panel[0] + 20.0);
-            assert_close(last[0] + last[2], panel[0] + panel[2] - 20.0);
-            for slot in 1..4 {
-                let previous = preset_card_rect(&layout, slot - 1);
-                let card = preset_card_rect(&layout, slot);
-                assert!(card[0] > previous[0] + previous[2]);
+    fn preset_chips_fit_the_control_column() {
+        for count in [0, 1, 3, 5, 6, 9] {
+            let layout = Layout::new([1280.0, 720.0]);
+            let slots = layout.visible_slots(count);
+            let plus = layout.plus_chip(count);
+            assert!(plus[0] + plus[2] <= layout.content_right() + 0.001);
+            for slot in 0..slots {
+                let chip = layout.preset_chip(slot);
+                assert_close(chip[0], layout.control_x() + slot as f32 * 106.0);
+                assert!(chip[0] + chip[2] <= plus[0] + 0.001);
+            }
+            if count > PRESET_SLOTS {
+                assert!(layout.scroll_left()[0] > plus[0] + plus[2]);
+                assert!(
+                    layout.scroll_right()[0] + layout.scroll_right()[2] <= layout.content_right()
+                );
             }
         }
     }
 
     #[test]
-    fn notification_cards_end_before_the_duration_block() {
-        for width in [1280.0, 1600.0, 1920.0] {
-            let layout = Layout::new([width, 720.0]);
-            let last = style_rect(&layout, 2);
-            assert!(last[0] + last[2] <= slider_rect(&layout)[0]);
-            let field = duration_field_rect(&layout);
-            let panel = layout.notify();
-            assert!(field[0] + field[2] <= panel[0] + panel[2] - 20.0 + 0.001);
+    fn add_popover_stays_inside_the_window() {
+        for count in [0, 1, 3, 5, 6, 9] {
+            let layout = Layout::new([1280.0, 720.0]);
+            let popover = layout.add_popover(count);
+            let window = layout.window();
+            assert!(popover[0] >= window[0]);
+            assert!(popover[1] >= window[1]);
+            assert!(popover[0] + popover[2] <= window[0] + window[2] + 0.001);
+            assert!(popover[1] + popover[3] <= window[1] + window[3] + 0.001);
         }
+    }
+
+    #[test]
+    fn controls_fit_the_control_column() {
+        let layout = Layout::new([1280.0, 720.0]);
+        let left = layout.control_x();
+        let right = layout.content_right();
+        for rect in [
+            layout.key_field(),
+            layout.duration_field(),
+            layout.notify_toggle(),
+            layout.slider(),
+        ] {
+            assert!(rect[0] >= left - 0.001);
+            assert!(rect[0] + rect[2] <= right + 0.001);
+        }
+        let slider = layout.slider();
+        assert!(slider[0] + slider[2] < layout.duration_field()[0]);
+        for index in 0..5 {
+            let rect = layout.modifier_rect(index);
+            assert!(rect[0] >= left - 0.001);
+            assert!(rect[0] + rect[2] <= right + 0.001);
+        }
+        for index in 0..3 {
+            let rect = layout.style_rect(index);
+            assert!(rect[0] >= left - 0.001);
+            assert!(rect[0] + rect[2] <= right + 0.001);
+        }
+    }
+
+    #[test]
+    fn footer_controls_fit_the_window() {
+        let layout = Layout::new([1280.0, 720.0]);
+        let save = layout.save();
+        let reset = layout.reset();
+        assert!(reset[0] >= layout.content_x());
+        assert!(reset[0] + reset[2] < save[0]);
+        assert!(save[0] + save[2] <= layout.content_right() + 0.001);
+        assert!(save[1] + save[3] <= layout.y() + WINDOW_H);
+    }
+
+    #[test]
+    fn reordering_moves_a_preset_to_the_drop_slot() {
+        let mut presets = vec![8, 2, 120];
+        move_preset(&mut presets, 0, 3);
+        assert_eq!(presets, vec![2, 120, 8]);
+
+        let mut presets = vec![8, 2, 120];
+        move_preset(&mut presets, 2, 0);
+        assert_eq!(presets, vec![120, 8, 2]);
+
+        let mut presets = vec![8, 2, 120];
+        move_preset(&mut presets, 1, 1);
+        assert_eq!(presets, vec![8, 2, 120]);
+
+        let mut presets = vec![8, 2, 120];
+        move_preset(&mut presets, 3, 0);
+        assert_eq!(presets, vec![8, 2, 120]);
+
+        let mut presets = vec![8, 2, 120];
+        move_preset(&mut presets, 0, 4);
+        assert_eq!(presets, vec![8, 2, 120]);
     }
 
     #[test]

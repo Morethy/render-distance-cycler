@@ -93,23 +93,23 @@ opens the screen after the factory.
 
 The UI is one `ScreenWidget` implemented in `src/screen.rs`:
 
-- Responsive 1280 by 720 virtual layout. Wide screens scale to the height, widen the left panels and
-  pin the right column to the right edge. Narrow screens scale to the width and center vertically.
-- `DrawContext::draw_menu_background` draws the vanilla menu background over the whole screen:
-  translucent `gui/inworld_menu_background` when `ClientHost::local_player` is some, opaque
-  `gui/menu_background` otherwise. A dark tint is layered on top. The title screen itself is skipped
-  for `Screen::Mod`, so the opaque menu background replaces it.
+- Centered 1000 by 600 modal in a 1280 by 720 virtual canvas. The canvas scales to fit the window and
+  stays centered on wide and narrow screens.
+- `ClientHost::apply_screen_blur` blurs the game behind the modal, then a translucent dark scrim is
+  drawn on top. The old `draw_menu_background` path is gone.
 - Draft `State` held in a static `Mutex<Option<Arc<Mutex<State>>>>` across screen rebuilds.
-- Preset cards with reorder, remove, add, scrolling and validation.
-- Cycle key field plus a key capture button.
-- Reverse modifier chips.
-- Notification toggle, Toast/HUD/Chat style cards, duration field and slider.
-- Live notification preview, cycle order, saved values and dirty status.
-- Save changes validates and writes the config; Reset to defaults restores the draft defaults.
-- Tab cycles the add, key and duration fields. Escape clears focus, or closes the screen when no
-  field has focus. Text fields set `captures_input` so game keys do not fire while editing.
-- Expanded hit rectangles cover small controls. Widget narration summarizes the draft for
-  accessibility.
+- Five preset chips per page with drag reorder and an insertion marker, a remove button on each
+  chip, scroll arrows, mouse wheel scrolling, an add popover anchored under `+`, and validation.
+  The active distance uses a soft fill and check mark.
+- Click the cycle key field to capture a non-modifier key. The reverse modifier is a five-way
+  segmented control: Shift, Control, Alt, Super, None.
+- Notification toggle, Toast/HUD/Chat segmented style, duration slider and millisecond field.
+- Footer with saved, changed, and invalid status, plus Reset to defaults and Save changes.
+- Save changes validates and writes the config. The close button discards the draft. Escape clears
+  focus, then closes the window when no field has focus. Fields set `captures_input` so game keys do
+  not fire while editing.
+- Tab moves from the cycle key field to the duration field when notifications are on. Expanded hit
+  rectangles cover small controls. Widget narration summarizes the draft for accessibility.
 
 `ButtonState.label` became `ButtonState.message` in this Starling build. The current screen draws its
 own controls and does not use native buttons.

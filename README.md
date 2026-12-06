@@ -13,64 +13,51 @@ When the current render distance is not one of the presets (for example, the pla
 the next press goes to the first preset.
 
 The Options screen has a Config button in its top-left corner, and the Mods page opens inside
-Options. It opens a full-screen settings editor with a live preview, the current cycle order, and
-the values currently saved on disk.
+Options. It opens a centered settings window for presets, the shortcut, and notifications.
 
 ## Install
 
-1. Download `render-distance-cycler-1.4.1.smod` from the releases page.
+1. Download `render-distance-cycler-1.5.0.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
 4. Open Options, then the Mods page, and press Config to edit the settings in game.
 
 ## Config screen
 
-The screen fills the window. A 1280 by 720 virtual layout scales to the height on wide screens,
-widening the left panels and pinning the right column to the right edge. On narrow screens it scales
-to the width and centers vertically.
-
-While a world is loaded, the vanilla in-world menu background darkens the game behind the editor. On
-the title screen the opaque menu background texture is used because the engine does not draw the
-title under a mod screen.
+The editor is a centered 1000 by 600 window in a 1280 by 720 virtual canvas. It scales to fit the
+window and stays centered on wide and narrow screens. The game behind it is blurred and dimmed.
 
 ### Presets
 
-Each card shows one preset. Use the arrow buttons to move a card, or the remove button to delete it.
-Up to three cards are visible at once. Use the scroll buttons or the mouse wheel over the preset panel
-to reach the rest.
+Each chip shows one preset. Drag a chip to reorder it; the insertion marker shows where it will land.
+Each chip has a remove button in its top-right corner. Up to five chips are visible at once. Use the
+scroll arrows or the mouse wheel over the row to reach the rest. The chip matching the current render
+distance is highlighted with a soft green fill and a check mark.
 
-Type a value in the add field and press Enter or Add to end. Values must be whole numbers from 2 to
-128. Presets must be distinct and there must be at least two.
+Click `+`, type a value, then press Enter or Add. Values must be whole numbers from 2 to 128.
+Presets must be distinct and there must be at least two.
 
 ### Shortcut
 
-The cycle key field accepts a letter, digit, or a key name such as `key.keyboard.j`. Press Capture key
-and then any non-modifier key to set it directly. Escape cancels capture.
+Click the cycle key field and press any non-modifier key. Escape cancels capture.
 
 The reverse modifier row sets which held modifier reverses the cycle: None, Shift, Control, Alt or
 Super.
 
 ### Notifications
 
-Use the toggle to turn notifications on or off. The three style cards select Toast, HUD or Chat.
+Use the toggle to turn notifications on or off. The three style buttons select Toast, HUD or Chat.
 Toast draws a panel in the top right and HUD draws a panel near the bottom center. The duration field
 and slider control how long those two stay visible. Chat adds the change as a line in the chat feed
-and its history.
+and its history. The style and duration controls are disabled while notifications are off.
 
-### Live preview
+### Saving
 
-The preview shows the selected notification style with the current presets. It updates as the draft
-changes. When notifications are off, the preview explains that the panel is disabled.
+Use Reset to restore the shipped defaults in the draft. Use Save changes to validate and write the
+file. The close button closes the window without saving. Escape clears focus, then closes the window
+when no field has focus. The footer shows whether the draft is saved, changed, or invalid.
 
-### Cycle order and saved values
-
-The cycle order panel shows the first presets in order and the next forward and reverse destinations
-from the current render distance. The saved values panel mirrors the `render-distance-cycler.txt`
-contents that Save changes will write.
-
-Use Reset to defaults to restore the shipped values in the draft. Use Save changes to validate and
-write the file. Tab moves between the add field, the cycle key field and the duration field. Escape
-clears focus, or closes the screen when no field has focus.
+Tab moves from the cycle key field to the duration field when notifications are on.
 
 ## Config file
 
