@@ -1522,11 +1522,12 @@ fn draw_preview(draw: &mut dyn DrawContext, layout: &Layout, state: &State) {
         draw_preview_notice(draw, layout, state, inner);
     }
     let caption = if state.notify {
-        format!(
-            "A {} shows for {} after each change.",
-            style_name(state.notify_style),
-            format_duration(strict_duration(&state.duration_text).unwrap_or(0))
-        )
+        let duration = format_duration(strict_duration(&state.duration_text).unwrap_or(0));
+        match state.notify_style {
+            NotifyStyle::Toast => format!("A toast shows for {duration} after each change."),
+            NotifyStyle::Hud => format!("A HUD notice shows for {duration} after each change."),
+            NotifyStyle::Chat => "Chat adds a line to the chat after each change.".to_owned(),
+        }
     } else {
         "Notifications are off. The preset still changes.".to_owned()
     };

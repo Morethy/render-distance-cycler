@@ -122,9 +122,12 @@ Settings are read from `render-distance-cycler.txt` at startup and written by Sa
 related primitives. The panel uses `fill` for the box, border, icon and timer bar, and
 `text`/`text_scaled` for the rows.
 
-The host also offers `add_toast`, `chat_line` and `set_overlay_message`, but those need
-`&mut dyn ClientHost`. The notice is drawn from `render_gui_post`, so the mod keeps its own panel.
-The timer uses `std::time::Instant`.
+The host also offers `add_toast`, `chat_line` and `set_overlay_message`. `add_toast` takes `&self`;
+`chat_line` and `set_overlay_message` take `&mut self`. The Chat style adds the change with
+`ClientHost::chat_line` from `input_key`, so it enters the chat feed and history. Toast and HUD are
+drawn from `render_gui_post`: the toast sits in the top right, and HUD sits in a dark panel near the
+bottom center above the hotbar. The timer uses `std::time::Instant` and applies to Toast and HUD.
+The chat line follows the chat's own fade and history.
 
 ## Config storage
 

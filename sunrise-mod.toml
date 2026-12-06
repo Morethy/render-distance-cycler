@@ -1,6 +1,6 @@
 id = "render_distance_cycler"
 name = "Render Distance Cycler"
-version = "1.4.0"
+version = "1.4.1"
 description = "Cycles the client render distance through configurable presets with one key."
 api = "0.2"
 side = "client"

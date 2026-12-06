@@ -18,7 +18,7 @@ the values currently saved on disk.
 
 ## Install
 
-1. Download `render-distance-cycler-1.4.0.smod` from the releases page.
+1. Download `render-distance-cycler-1.4.1.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
 4. Open Options, then the Mods page, and press Config to edit the settings in game.
@@ -52,8 +52,10 @@ Super.
 
 ### Notifications
 
-Use the toggle to turn the notification panel on or off. The three style cards select Toast, HUD or
-Chat. The duration field and slider set how long the notice stays visible, in milliseconds.
+Use the toggle to turn notifications on or off. The three style cards select Toast, HUD or Chat.
+Toast draws a panel in the top right and HUD draws a panel near the bottom center. The duration field
+and slider control how long those two stay visible. Chat adds the change as a line in the chat feed
+and its history.
 
 ### Live preview
 
@@ -82,7 +84,7 @@ in-game screen is the supported editor. The file remains a plain text fallback a
 | `reverse_modifier` | `"Shift"` | Held with `key` to step backward. `""` disables reverse. |
 | `notify` | `true` | Show the notification after each change. |
 | `notify_style` | `"toast"` | `toast`, `hud` or `chat`. |
-| `notify_duration_ms` | `2000` | How long the notification stays visible. |
+| `notify_duration_ms` | `2000` | How long the toast or HUD notice stays visible. |
 
 An invalid value falls back to its default and logs one warning naming the option. A preset list that
 is too short, has duplicates, or holds an out of range entry falls back to `[8, 2, 120]`. A bad file

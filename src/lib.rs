@@ -10,7 +10,7 @@ use crate::config::{
 use crate::notify::Notice;
 use mod_api::{
     ClientHost, ClientSetupContext, ClientSetupEvent, Hooks, InputKeyEvent, KeyAction, Registrar,
-    RegistrationContext, RenderGuiPostEvent, ScreenClosingEvent, ScreenInitPostEvent,
+    RegistrationContext, RenderGuiPostEvent, ScreenClosingEvent, ScreenInitPostEvent, Text,
     VanillaVideoOptionsChange,
 };
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
@@ -71,7 +71,7 @@ impl Hooks for RenderDistanceCycler {
         let mut change = VanillaVideoOptionsChange::default();
         change.render_distance = Some(applied as u8);
         host.apply_vanilla_video_options(&change);
-        report_applied(applied);
+        report_applied(host, applied);
     }
 
     fn render_gui_post(&self, _host: &dyn ClientHost, event: &mut RenderGuiPostEvent<'_>) {
@@ -117,7 +117,7 @@ pub(crate) fn config(host: &dyn ClientHost) -> Config {
 }
 
 /// The value the keystroke applied, for the notification.
-pub fn report_applied(applied: i32) {
+pub fn report_applied(host: &mut dyn ClientHost, applied: i32) {
     let (notify, style, duration, presets) = match CONFIG.lock() {
         Ok(slot) => match slot.as_ref() {
             Some(config) => (
@@ -140,16 +140,29 @@ pub fn report_applied(applied: i32) {
             DEFAULT_PRESETS.to_vec(),
         ),
     };
+    if !notify {
+        if let Ok(mut slot) = NOTICE.lock() {
+            *slot = None;
+        }
+        return;
+    }
+    let previous = PREVIOUS.load(Ordering::Relaxed);
+    if style == NotifyStyle::Chat {
+        if let Ok(mut slot) = NOTICE.lock() {
+            *slot = None;
+        }
+        let line = format!("Render distance: {applied} (was {previous})");
+        if let Err(error) = host.chat_line(Text::literal(line)) {
+            eprintln!("[render_distance_cycler] cannot add the chat line: {error}");
+        }
+        return;
+    }
     let Ok(mut slot) = NOTICE.lock() else {
         return;
     };
-    if !notify {
-        *slot = None;
-        return;
-    }
     *slot = Some(Notice {
         value: applied,
-        previous: PREVIOUS.load(Ordering::Relaxed),
+        previous,
         tier: cycle::tier(applied, &presets),
         started: Instant::now(),
         duration_ms: duration,

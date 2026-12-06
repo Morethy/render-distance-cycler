@@ -35,8 +35,8 @@ pub fn draw(draw: &mut dyn DrawContext, notice: &Notice, elapsed_ms: u64) {
     };
     match notice.style {
         NotifyStyle::Toast => toast(draw, notice, alpha, elapsed_ms),
-        NotifyStyle::Hud => rows(draw, notice, alpha),
-        NotifyStyle::Chat => chat(draw, notice, alpha),
+        NotifyStyle::Hud => hud(draw, notice, alpha, elapsed_ms),
+        NotifyStyle::Chat => {}
     }
 }
 
@@ -72,32 +72,29 @@ fn toast(draw: &mut dyn DrawContext, notice: &Notice, alpha: f32, elapsed_ms: u6
     }
 }
 
-fn rows(draw: &mut dyn DrawContext, notice: &Notice, alpha: f32) {
+fn hud(draw: &mut dyn DrawContext, notice: &Notice, alpha: f32, elapsed_ms: u64) {
     let size = draw.size();
     let label = "Render distance";
     let previous_value = notice.previous;
     let previous = format!("was {previous_value}");
-    let width = 72.0_f32.max(draw.text_width(label) + 8.0 + draw.text_width(&previous));
+    let width = (draw.text_width(label) + 8.0 + draw.text_width(&previous)).max(120.0) + 20.0;
     let x = (size[0] - width) / 2.0;
-    let y = MARGIN;
-    draw.text(label, [x, y], shade(MUTED, alpha), false);
+    let y = (size[1] - 68.0 - PANEL_H / 2.0).max(MARGIN);
+    panel_sized(draw, x, y, width, alpha);
+    draw.text(label, [x + 10.0, y + 4.0], shade(MUTED, alpha), false);
     let prev_width = draw.text_width(&previous);
     draw.text(
         &previous,
-        [x + width - prev_width, y],
+        [x + width - 10.0 - prev_width, y + 4.0],
         shade(MUTED, alpha),
         false,
     );
-    value_row(draw, notice, x, y + 9.0, alpha);
-}
-
-fn chat(draw: &mut dyn DrawContext, notice: &Notice, alpha: f32) {
-    let size = draw.size();
-    let (value, previous) = (notice.value, notice.previous);
-    let line = format!("Render distance: {value} (was {previous})");
-    let width = draw.text_width(&line);
-    let x = (size[0] - width) / 2.0;
-    draw.text(&line, [x, MARGIN], shade(PRIMARY, alpha), true);
+    value_row(draw, notice, x + 10.0, y + 13.0, alpha);
+    let fraction = 1.0 - (elapsed_ms as f32 / notice.duration_ms as f32).clamp(0.0, 1.0);
+    let bar_width = (width - 20.0) * fraction;
+    if bar_width > 0.0 {
+        draw.fill([x + 10.0, y + BAR_Y, bar_width, 1.0], shade(ACCENT, alpha));
+    }
 }
 
 fn value_row(draw: &mut dyn DrawContext, notice: &Notice, x: f32, y: f32, alpha: f32) {
@@ -113,14 +110,18 @@ fn value_row(draw: &mut dyn DrawContext, notice: &Notice, x: f32, y: f32, alpha:
 }
 
 fn panel(draw: &mut dyn DrawContext, x: f32, y: f32, alpha: f32) {
+    panel_sized(draw, x, y, PANEL_W, alpha);
+}
+
+fn panel_sized(draw: &mut dyn DrawContext, x: f32, y: f32, width: f32, alpha: f32) {
     let fill = shade(PANEL, alpha);
-    draw.fill([x + 1.0, y, PANEL_W - 2.0, PANEL_H], fill);
-    draw.fill([x, y + 1.0, PANEL_W, PANEL_H - 2.0], fill);
+    draw.fill([x + 1.0, y, width - 2.0, PANEL_H], fill);
+    draw.fill([x, y + 1.0, width, PANEL_H - 2.0], fill);
     let border = shade(BORDER, alpha);
-    draw.fill([x + 1.0, y, PANEL_W - 2.0, 1.0], border);
-    draw.fill([x + 1.0, y + PANEL_H - 1.0, PANEL_W - 2.0, 1.0], border);
+    draw.fill([x + 1.0, y, width - 2.0, 1.0], border);
+    draw.fill([x + 1.0, y + PANEL_H - 1.0, width - 2.0, 1.0], border);
     draw.fill([x, y + 1.0, 1.0, PANEL_H - 2.0], border);
-    draw.fill([x + PANEL_W - 1.0, y + 1.0, 1.0, PANEL_H - 2.0], border);
+    draw.fill([x + width - 1.0, y + 1.0, 1.0, PANEL_H - 2.0], border);
 }
 
 fn icon(draw: &mut dyn DrawContext, x: f32, y: f32, tier: i32, alpha: f32) {
