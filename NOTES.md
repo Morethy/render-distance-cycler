@@ -82,10 +82,14 @@ called `apply_settings`.
 
 ## Config UI
 
-1.3.1 registers a full-screen settings screen through `Registrar::register_config_screen`. The Mods
-page enables Config from `own_screen = has_config_screen(id)`, and opens the screen through
-`Event::ModConfigScreen` / `mod_screen_open_child`. The factory must return `true` and must not call
-`screen::open` or `mod_screen_open` itself, because the engine opens the screen after the factory.
+1.3.1 registers a full-screen settings screen through `Registrar::register_config_screen`, but that
+did not make it reachable on Android. Android's Mods page is `Page::NativeGame`; `native_game_rows`
+only adds a `Settings` button when `page.settings` is non-empty and otherwise ignores `own_screen`.
+The upstream `own_screen` / `Event::ModConfigScreen` route is on `Page::Mods`, which Android does not
+show. 1.3.2 mounts a `Config` button with `ScreenWidgets::add_button` in `screen_init_post` when
+`ScreenView.id == "options"`; its press callback calls `mod_screen_open_child(MOD_ID)`. The factory
+must return `true` and must not call `screen::open` or `mod_screen_open` itself, because the engine
+opens the screen after the factory.
 
 The UI is one `ScreenWidget` implemented in `src/screen.rs`:
 

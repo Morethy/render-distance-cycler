@@ -12,15 +12,16 @@ while a text field, chat or a menu screen has input. The new distance is applied
 When the current render distance is not one of the presets (for example, the player set 12 by hand),
 the next press goes to the first preset.
 
-The Mods page has a Config button next to the mod. It opens a full-screen settings editor with a live
-preview, the current cycle order, and the values currently saved on disk.
+The Options screen has a Config button in its top-left corner, and the Mods page opens inside
+Options. It opens a full-screen settings editor with a live preview, the current cycle order, and
+the values currently saved on disk.
 
 ## Install
 
-1. Download `render-distance-cycler-1.3.1.smod` from the releases page.
+1. Download `render-distance-cycler-1.3.2.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
-4. Open the Mods page and press Config to edit the settings in game.
+4. Open Options, then the Mods page, and press Config to edit the settings in game.
 
 ## Config screen
 
@@ -90,7 +91,8 @@ applies live renderer effects, and persists it to `options.txt`. The configured 
 128, Starling's extended render cap; without extended render overrides the game clamps to 32.
 
 The settings screen is a custom `ScreenWidget`. It registers a config screen factory in `register`,
-mounts the widget in `screen_init_post` when the mod screen is open, and drops the draft state in
+mounts a Config `Button` in `screen_init_post` on the Options screen, opens the mod screen through
+`mod_screen_open_child`, mounts the widget when the mod screen is open, and drops the draft state in
 `screen_closing`. The key and drawing side uses `input_key` and `render_gui_post`. See `src/lib.rs`
 and `src/screen.rs`.
 

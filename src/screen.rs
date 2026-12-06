@@ -4,7 +4,7 @@ use crate::config::{
 };
 use crate::{CONFIG, MOD_ID};
 use mod_api::Text;
-use mod_api::client::widgets::{ScreenWidget, ScreenWidgets, WidgetNarration};
+use mod_api::client::widgets::{Button, ScreenWidget, ScreenWidgets, WidgetNarration};
 use mod_api::{ClientHost, DrawContext, ScreenView};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -638,6 +638,17 @@ pub(crate) fn init(
     screen: &ScreenView<'_>,
     widgets: &mut dyn ScreenWidgets,
 ) {
+    if screen.id == "options" {
+        let [x, y, _, _] = screen.rect;
+        widgets.add_button(Button::new(
+            [x + 8.0, y + 8.0, 150.0, 20.0],
+            Text::literal("Config"),
+            |_button, host| {
+                host.mod_screen_open_child(MOD_ID);
+            },
+        ));
+        return;
+    }
     if screen.mod_screen != Some(MOD_ID) {
         return;
     }
