@@ -172,7 +172,7 @@ screen. The file stays the source of truth across launches; the editor is a fron
 - `InputKeyEvent` carries `modifiers`. The API docs and example show `key` and `action`; `modifiers`
   is named in the hook declaration (`client_input.rs`). **Verified**: the crate compiled against the
   generated event.
-- The new mixin targets exist and are mixable. `Game::render` and `Game::handle_option_events`
+- The new mixin targets exist and are mixable. `Game::render` and `Game::options::options_mouse`
   are cross-platform game-crate methods, unlike the Android-only `native_game_for` and
   `native_game_act` that the service rejected with `E_MIXIN_NOT_REPLACEABLE`. **Verified by source**;
   the compile-service build is the check.
@@ -245,20 +245,35 @@ targeted `native_game_for` and `native_game_act` in the game crate, but both are
 (`E_MIXIN_NOT_REPLACEABLE`). The working route uses cross-platform game-crate functions:
 
 - `Game::render` (`sunrise_client::game::Game<'_>::render`) runs every frame, including menus. A
-  `HEAD` mixin adds `("Config", NativeGameAct::BuildServer)` to `game.mod_list.native_game` while
-  `game.ui.options.stack.last()` is `Page::NativeGame`. `BuildServer` is handled by the game but
-  never put on this page's buttons by the preview 7 source, so it is free for this use.
-- `Game::handle_option_events`
-  (`sunrise_client::game::options::Game<'_>::handle_option_events`) receives the page's
-  click. A `HEAD` mixin removes `Event::NativeGame(NativeGameAct::BuildServer)` from the event
-  vector, calls `create_config_screen(&*game, "render_distance_cycler")`, then
-  `mod_screen_open("render_distance_cycler")`, setting `native_mod_screen_parent` the same way
-  `Event::ModConfigScreen` does. Both helpers reach the private `ui`, `mod_list` and
-  `native_mod_screen_parent` fields because they are inlined into the `game` module or its child.
+  `HEAD` mixin adds `("Config", NativeGameAct::BuildServer)` to `game.settings.mods.native_game`
+  while `game.ui.options.stack.last()` is `Page::NativeGame`. `BuildServer` is handled by the game
+  but never put on this page's buttons by the preview 7 source, so it is free for this use. The
+  same helper consumes the pending request and opens the config screen through
+  `create_config_screen(&*game, "render_distance_cycler")` and `mod_screen_open`, setting
+  `native_mod_screen_parent` the way `Event::ModConfigScreen` does.
+- `Game::options::options_mouse` (`sunrise_client::game::options::Game<'_>::options_mouse`) handles
+  the click. A `MODIFY_ARG` mixin on its second `self.handle_option_events` call (`require = 2`,
+  `ordinal = 1`, `argument = 0`) filters `Event::NativeGame(NativeGameAct::BuildServer)` from the
+  event vector and sets the mod's `CONFIG_REQUESTED` flag. The original handler still runs for every
+  other event, and the next `Game::render` opens the config screen.
+
+`handle_option_events` itself is not body-hookable: `WRAP_OPERATION` is refused with
+`E_UNSUPPORTED_MACRO` because its body uses `log::warn!`, and a cancellable `HEAD` helper returning
+`ControlFlow<Result<()>>` compiles only with `Break(Ok(()))`; the tool's generated code rejects
+`Continue(Ok(()))` with `E0308`. Filtering the argument in `options_mouse` avoids both. Both helpers
+reach the private `ui`, `settings.mods` and `native_mod_screen_parent` fields because they are
+inlined into the `game` module or its child.
 
 The desktop `Options > Mods > ... > Config` button is unchanged. The rejected 1.0.2 F8 approach and
-its release/tag were removed; 1.1.0 is the config-button build. The compile-service result is
-recorded below once the run finishes.
+its release/tag were removed; 1.1.0 is the config-button build. Run 47587970712 is green: check,
+clippy (`-D warnings`), tests, package, submit, poll, upload and release. The compile service
+answered `state: done` for `render_distance_cycler` 1.1.0, ABI `arm64-v8a`, build
+`6b88e52b2be956e32007f632923a1cdabd07679b`, job `cb81ceeff2704b1218b0e01b79545b4e.arm64-v8a`,
+library `librender_distance_cycler.so` (2702160 bytes, SHA-256
+`1620ad27a125b5ef298ee6cf948ae119495faf34430c66e3022f2908269f65e4`), identity
+`... 1.99.1 a5da27fc... none unwind`. The package is `render-distance-cycler-1.1.0.smod` (12285
+bytes, SHA-256 `cb81ceeff2704b1218b0e01b79545b4e61bbb4f346b437a1021c1f9c6bbf967a`), attached to
+release `v1.1.0`. Runtime behavior on a device is still untested.
 
 ## Optional extras
 

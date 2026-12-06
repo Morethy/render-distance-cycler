@@ -29,9 +29,10 @@ buttons; it opens the same editor. **Save** writes the file and applies the new 
 
 The Android button is added by game-crate mixins: a `HEAD` on `Game::render` adds one more button,
 labelled Config and carrying the otherwise unused `NativeGameAct::BuildServer` action, while the
-native Mods page is open; a `HEAD` on `Game::handle_option_events` turns that action into the config
-screen open. The render crate's native page has no extension point for a mod screen, so the button
-lives beside Compile and Restart instead.
+native Mods page is open. A `MODIFY_ARG` on the second `self.handle_option_events` call in
+`Game::options::options_mouse` filters that action from the click events and requests the config
+screen; the render helper opens it on the next frame. The render crate's native page has no
+extension point for a mod screen, so the button lives beside Compile and Restart instead.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -71,7 +72,7 @@ for the hooks.
 | `src/screen.rs` | The in-game Config screen: fields, buttons and drawing. |
 | `src/mixins/apply.rs` | The mixin helper that applies a waiting distance. |
 | `src/mixins/config_button.rs` | Adds the Android Config button to the native Mods page. |
-| `src/mixins/config_act.rs` | Opens the config screen when that button is pressed. |
+| `src/mixins/config_act.rs` | Filters the Config action from the click events and requests the screen. |
 | `NOTES.md` | Recon: what the build path, API and limits are, verified against the preview 7 source. |
 
 ## Build
