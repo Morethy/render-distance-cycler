@@ -203,7 +203,32 @@ lightweight and points at `74bb762`.
 - Release: `https://github.com/Morethy/render-distance-cycler/releases/tag/v1.3.1`
 
 The screen, key capture, save path and drawing are still not device-tested. The failed `v1.3.0` tag
-still exists at `0e86e62`; it has no release.
+still exists at `0e86e62`; it has no release. The release had no visible entry point on Android; see
+1.3.2.
+
+### v1.3.2 release
+
+Commit `991c61e` mounts a `Config` button on the Options screen and opens the settings through
+`mod_screen_open_child`. GitHub Actions run `47658217491` on `master` is green: check, clippy
+(`-D warnings`), tests, package, submit, poll, upload and release. The dispatch created the GitHub
+release, so the `v1.3.2` tag is lightweight and points at `991c61e`.
+
+- Version: `1.3.2`
+- Build: `7a34d592d5da792abe8a003eaab564f2711a83fb`
+- ABI: `arm64-v8a`
+- State: `done`
+- CI job: `e7702c391c1473532168d37b746ac14a.arm64-v8a`
+- Package: `render-distance-cycler-1.3.2.smod`, 20540 bytes, SHA-256
+  `e7702c391c1473532168d37b746ac14ac995e608cf5d18c8d819919966bf71f9`
+- Library: `librender_distance_cycler.so`, 346208 bytes, SHA-256
+  `bec5e5b802f51f28a80f7d76bba24e7578b351a186c171e4c60a598f8337f1be`
+- Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.3.2 1.99.1
+  d4e22c15bf1ef4e88a5131e7865bad47f725884f1eecb38b73f1193abc62a859 none unwind`
+- Release: `https://github.com/Morethy/render-distance-cycler/releases/tag/v1.3.2`
+
+The `Config` button is mounted on the Options screen, so it shows on every Options sub-page and stays
+mounted while navigating to Mods. This avoids a native mixin. The screen itself is still not
+device-tested.
 
 ## Earlier cleanup build
 
@@ -233,12 +258,14 @@ release asset is still the `v1.2.0` build that contains the broken UI.
 - 1.2.0 removes every mixin and uses `apply_vanilla_video_options`.
 - 1.3.0 added the full-screen settings screen but failed CI Check.
 - 1.3.1 fixes the save path and clippy errors, then releases the settings screen.
+- 1.3.2 adds the Options-screen Config button after 1.3.1 shipped without a visible Android entry.
 
 ## Assumptions and risks
 
 - Runtime behavior on a device is not tested. The compile service only proves that the package
   builds against the pinned game. The 1.3.1 settings screen, hit targets, narration, key capture and
-  Save changes route have no runtime test.
+  Save changes route have no runtime test. The 1.3.2 Config button is mounted on every Options
+  sub-page, not only Mods, because `ScreenView` carries no page number.
 - The mod crate's statics are one instance shared by all hooks. The built library is one
   `render_distance_cycler` crate, structurally supporting this; only a device run can confirm the
   runtime behavior.
