@@ -2055,7 +2055,7 @@ fn field(draw: &mut dyn DrawContext, layout: &Layout, spec: FieldSpec<'_>, milli
             if invalid { RED } else { TEXT },
         );
     }
-    if focused && (millis / 500) % 2 == 0 {
+    if focused && (millis / 500).is_multiple_of(2) {
         let cursor_x = rect[0] + 8.0 + text_width(draw, &shown, 0.82);
         draw.fill(
             layout.rect([cursor_x, rect[1] + 6.0, 1.0, rect[3] - 12.0]),
@@ -2213,7 +2213,7 @@ fn style_name(style: NotifyStyle) -> &'static str {
 fn format_duration(milliseconds: u64) -> String {
     if milliseconds == 0 {
         "0 seconds".to_owned()
-    } else if milliseconds % 1000 == 0 {
+    } else if milliseconds.is_multiple_of(1000) {
         format!("{} seconds", milliseconds / 1000)
     } else {
         format!("{:.1} seconds", milliseconds as f64 / 1000.0)
