@@ -17,7 +17,7 @@ preview, the current cycle order, and the values currently saved on disk.
 
 ## Install
 
-1. Download `render-distance-cycler-1.3.0.smod` from the releases page.
+1. Download `render-distance-cycler-1.3.1.smod` from the releases page.
 2. Drop it in the game's `sunrise-mods` folder.
 3. Start the game. A `render-distance-cycler.txt` config file appears in the game's `config` folder.
 4. Open the Mods page and press Config to edit the settings in game.

@@ -141,7 +141,9 @@ impl State {
 
     fn save(&mut self, host: &mut dyn ClientHost) {
         let presets = self.presets_text();
-        let modifier = modifier_name(self.reverse_modifier).to_owned();
+        let modifier = modifier_name(self.reverse_modifier)
+            .unwrap_or("")
+            .to_owned();
         let fields = ConfigFields {
             presets: &presets,
             key: &self.key_text,
