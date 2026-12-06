@@ -82,7 +82,7 @@ called `apply_settings`.
 
 ## Config UI
 
-1.3.0 registers a full-screen settings screen through `Registrar::register_config_screen`. The Mods
+1.3.1 registers a full-screen settings screen through `Registrar::register_config_screen`. The Mods
 page enables Config from `own_screen = has_config_screen(id)`, and opens the screen through
 `Event::ModConfigScreen` / `mod_screen_open_child`. The factory must return `true` and must not call
 `screen::open` or `mod_screen_open` itself, because the engine opens the screen after the factory.
@@ -164,30 +164,48 @@ contained the config screen. There is no patched `Game::tick`, which is expected
 mixins. The post-release cleanup removes the screen registration and hooks; it is not part of the
 `v1.2.0` release.
 
-## 1.3.0 build outcome
+## 1.3.x build outcomes
 
-The working tree re-adds the settings screen and is versioned `1.3.0`. Direct compile-service
-preflight:
+### v1.3.0 failure
 
-- Version: `1.3.0`
+Commit `0e86e62` added the settings screen and was tagged `v1.3.0`. GitHub Actions run
+`47652199831` failed at Check with `E0308`: `reverse_modifier: &modifier` passed `&Option<&str>`
+where `ConfigFields` expects `&str`. The screen helper had changed `modifier_name` to return
+`Option<&str>`, but `State::save` still called `.to_owned()` on the option. The direct
+compile-service preflight job `0fd517017204e25047cbca9773287cd3.arm64-v8a` had incorrectly reported
+`done` for the same package, so the compile service is not a substitute for CI Check.
+
+### v1.3.1 release
+
+Fix commit `c184198` changed the save path to
+`modifier_name(self.reverse_modifier).unwrap_or("").to_owned()`. Clippy then found two
+`manual_is_multiple_of` cases; commit `74bb762` changed them to `is_multiple_of`.
+
+GitHub Actions run `47652829120` on `master` is green: check, clippy (`-D warnings`), tests, package,
+submit, poll, upload and release. The dispatch created the GitHub release, so the `v1.3.1` tag is
+lightweight and points at `74bb762`.
+
+- Version: `1.3.1`
 - Build: `7a34d592d5da792abe8a003eaab564f2711a83fb`
 - ABI: `arm64-v8a`
 - State: `done`
-- Job: `0fd517017204e25047cbca9773287cd3.arm64-v8a`
-- Package: `render-distance-cycler-1.3.0.smod`, 20423 bytes, SHA-256
-  `0fd517017204e25047cbca9773287cd3c1e9a2abf3dc2fff29bb87e2eea5c9bc`
-- Library: `librender_distance_cycler.so`, 337808 bytes, SHA-256
-  `372bdc1d662b01830e8ec1f28db0ddaf30d887703223a7c188d7f4b7fe86ee06`
-- Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.3.0 1.99.1
-  d75e9f19977187d9ede6e713ff84e296c2543850e7d9ab52e4c1e148ba946a02 none unwind`
+- CI job: `78a56b49b5854811d8c14bde4aa78fc7.arm64-v8a`
+- Package: `render-distance-cycler-1.3.1.smod`, 20430 bytes, SHA-256
+  `78a56b49b5854811d8c14bde4aa78fc7dd05fd274d0bbff50c6b08d64dbc442b`
+- Library: `librender_distance_cycler.so`, 338080 bytes, SHA-256
+  `799f15917e530060bdef9ce89ca6218f0c114fc268106e333929d54c56f51c37`
+- Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.3.1 1.99.1
+  666b2b9086722d0c76095ea1cea2743a65b014060be64894ac1dcdf7859cd900 none unwind`
+- Release: `https://github.com/Morethy/render-distance-cycler/releases/tag/v1.3.1`
 
-This proves compilation only. The screen, key capture, save path and drawing are not device-tested.
+The screen, key capture, save path and drawing are still not device-tested. The failed `v1.3.0` tag
+still exists at `0e86e62`; it has no release.
 
 ## Earlier cleanup build
 
 This build is historical and is not in the current tree. The working tree after `v1.2.0` removed
 `src/screen.rs`, `mod screen`, `MOD_ID`, `register` and the screen hooks. A direct submit of that tree
-succeeded, but it was not committed, tagged or released. 1.3.0 re-adds the screen.
+succeeded, but it was not committed, tagged or released. 1.3.1 re-adds the screen.
 
 - Source package: 8192 bytes, SHA-256 `aed001d9ec5e99da209ff88cc57111b6d0625d845e00b6f0d02f1a666d3952ce`
 - Job: `aed001d9ec5e99da209ff88cc57111b6.arm64-v8a`
@@ -209,12 +227,13 @@ release asset is still the `v1.2.0` build that contains the broken UI.
 - 1.1.0: Android Config button through `Game::render` and `options_mouse` mixins, package 12285
   bytes, library 2702160 bytes. Runtime was never device-tested.
 - 1.2.0 removes every mixin and uses `apply_vanilla_video_options`.
-- 1.3.0 adds the full-screen settings screen and keeps the no-mixin build.
+- 1.3.0 added the full-screen settings screen but failed CI Check.
+- 1.3.1 fixes the save path and clippy errors, then releases the settings screen.
 
 ## Assumptions and risks
 
 - Runtime behavior on a device is not tested. The compile service only proves that the package
-  builds against the pinned game. The 1.3.0 settings screen, hit targets, narration, key capture and
+  builds against the pinned game. The 1.3.1 settings screen, hit targets, narration, key capture and
   Save changes route have no runtime test.
 - The mod crate's statics are one instance shared by all hooks. The built library is one
   `render_distance_cycler` crate, structurally supporting this; only a device run can confirm the
