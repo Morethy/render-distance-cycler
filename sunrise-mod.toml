@@ -23,3 +23,13 @@ kind = "HEAD"
 helper = "src/mixins/config_button.rs"
 bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
 
+[[native.mixin]]
+id = "config_act"
+target = "sunrise_client::game::options::Game<'_>::handle_option_events"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/config_act.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "events", ty = "&Vec<Event>", value = "&events" },
+]
