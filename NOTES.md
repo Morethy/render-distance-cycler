@@ -120,25 +120,31 @@ reader with `#` comments. The in-game editor is the Mods page's Config screen.
   packages and submits the `.smod` to
   `https://starling-compile.starling-client.workers.dev/v2/mod?build=<commit>&abi=arm64-v8a`.
 - The only crate dependency is `sunrise-mod-api`.
-- The local developer machine does not compile or test the mod. The 1.2.0 result below came from a
-  direct compile-service submission of a locally zipped package; the GitHub Actions workflow has
-  not been run for this version yet.
+- The local developer machine does not compile or test the mod. A direct compile-service submission
+  preflighted the source; the tagged GitHub Actions run then built and published the release.
 
 ## 1.2.0 build outcome
 
-Direct compile-service submission succeeded:
+Tag `v1.2.0` points to `30eec7e`. GitHub Actions run `47597426784` is green: check, clippy
+(`-D warnings`), tests, package, submit, poll, upload and release.
 
 - Version: `1.2.0`
 - Build: `7a34d592d5da792abe8a003eaab564f2711a83fb`
 - ABI: `arm64-v8a`
 - State: `done`
-- Job: `8f9422114937abbac711c5505a4bd322.arm64-v8a`
-- Package: `render-distance-cycler-1.2.0.smod`, 10638 bytes, SHA-256
-  `8f9422114937abbac711c5505a4bd3226d6063f6d0d481d8cac3e3e199e64852`
+- CI job: `7a98f12960535457c65b5853f1bb47d2.arm64-v8a`
+- Package: `render-distance-cycler-1.2.0.smod`, 10651 bytes, SHA-256
+  `7a98f12960535457c65b5853f1bb47d2341dbc04856c9cf4db5afc0adffa6b93`
 - Library: `librender_distance_cycler.so`, 235720 bytes, SHA-256
   `c998dcc788177f0a3919c2f978e3f59a2f275d02d9cff671fd3080910df8f709`
 - Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.2.0 1.99.1
   c8b64937e2967d89dde8e811f0fa04d0273027ec79e120131df87fa7494cb14d none unwind`
+- Release: `https://github.com/Morethy/render-distance-cycler/releases/tag/v1.2.0`
+
+The preflight direct submission used job `8f9422114937abbac711c5505a4bd322.arm64-v8a` and package
+`8f9422114937abbac711c5505a4bd3226d6063f6d0d481d8cac3e3e199e64852` at 10638 bytes. The package
+hash differs from CI because the Python zip wrote different metadata; the library hash is identical,
+so the compiled mod is the same.
 
 The library is ELF64 AArch64 DYN. Its symbols include `register`, `client_setup`, `input_key`,
 `render_gui_post`, `screen_init_post`, `screen_render_background`, `screen_render_foreground` and
