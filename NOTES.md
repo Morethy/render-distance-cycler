@@ -320,6 +320,34 @@ GitHub release, so the `v1.5.0` tag is lightweight and points at `0bcb16f`.
 The modal layout and interactions have no device render or screenshot. The concept image was deleted
 before the release, so the layout tests, not a visual comparison, are the only UI proof.
 
+### v1.6.0 release
+
+Rebuilds the settings editor against the dark concept image: a 920 by 655 modal in the 1280 by 720
+virtual canvas, `#14171B` window, `#434D58` border, `#252A30` surface, `#0D0F12` field and `#86C06A`
+accent. Preset chips, the key field, the modifier and style groups, the toggle, the slider and the
+duration field follow the measured concept geometry. Chips keep the dark surface and border with no
+separate active mark. The footer, Reset and Save changes controls are gone; valid edits save
+automatically and a failed write is shown in red at the bottom. GitHub Actions run `47715517045` on
+`master` is green: check, clippy (`-D warnings`), 28 tests, package, submit, poll, upload and
+release. The dispatch created the GitHub release, so the `v1.6.0` tag is lightweight and points at
+`18cabeb`.
+
+- Version: `1.6.0`
+- Build: `7a34d592d5da792abe8a003eaab564f2711a83fb`
+- ABI: `arm64-v8a`
+- State: `done`
+- CI job: `3adf8a1606c4cdef72ff450706d738ca.arm64-v8a`
+- Package: `render-distance-cycler-1.6.0.smod`, 21236 bytes, SHA-256
+  `3adf8a1606c4cdef72ff450706d738ca671875407b65c50f946e35cf585d783e`
+- Library: `librender_distance_cycler.so`, 336120 bytes, SHA-256
+  `51e6196ff8538877edd3f11687671402b1f190acf1583b7fe97c8437155524c8`
+- Identity: `7a34d592d5da792abe8a003eaab564f2711a83fb render_distance_cycler 1.6.0 1.99.1
+  50baa2f3843d51c294d9dbd7619422f3a3fd56623f91f9639e2a98b67a91788f none unwind`
+- Release: `https://github.com/Morethy/render-distance-cycler/releases/tag/v1.6.0`
+- Asset copied to `/sdcard/Download/render-distance-cycler-1.6.0.smod`; its hash matches the release.
+
+The dark concept layout has no device render or screenshot. The layout tests are the only UI proof.
+
 ## Earlier cleanup build
 
 This build is historical and is not in the current tree. The working tree after `v1.2.0` removed
